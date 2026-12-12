@@ -42,3 +42,6 @@ class UniArmPPOCfg(RslRlOnPolicyRunnerCfg):
 @configclass
 class UniArmRoughPPOCfg(UniArmPPOCfg):
     experiment_name = "uniarm_velocity_rough"
+
+    def __post_init__(self):
+        self.algorithm.entropy_coef = 0.002

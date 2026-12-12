@@ -27,3 +27,13 @@ To continue from the original trained policy, append `--checkpoint UniArm/checkp
 The [task package](source/isaaclab_tasks/isaaclab_tasks/contrib/uniarm) contains the reward functions and weights, robot actuators, observations, terrain and speed curricula, and PPO settings. The initial run finished at the 0-1 m/s command stage with a 30.1% failure rate in its final curriculum window. The wheel speed limit corresponds to 2.75 m/s under ideal rolling.
 
 The [robot assets](UniArm/assets) include the training USD, URDF and meshes. This source snapshot is based on Isaac Lab commit `7a65afdd78dd9c696fc7e9840c08cc8f4ced0005`. See the [upstream README](README-IsaacLab.md) for Isaac Lab documentation.
+
+## Moving-arm checkpoints
+
+The [moving-arm policies](UniArm/checkpoints/moving) use 25 observations and three locomotion actions. Replay the starting checkpoint of the extended run with this command from the repository root.
+
+```shell
+uv run python UniArm/replay.py --task Isaac-UniArm-MovingArm-Rough-v0 --checkpoint UniArm/checkpoints/moving/model_5400.pt env.initial_reach_deg=18.0
+```
+
+For later checkpoints, substitute the filename and the initial reach in degrees from the matching JSON file. Each episode uses randomized shoulder, elbow and wrist targets. The curriculum may change the range during playback.

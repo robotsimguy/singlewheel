@@ -21,7 +21,10 @@ def vector(element, key="xyz"):
     return np.fromstring(element.attrib[key], sep=" ")
 
 
-def build():
+def build(moving_arm=False):
+    joints = ["steer", "roll", "lift"]
+    if moving_arm:
+        joints.extend(["shoulder", "elbow", "wrist"])
     robot = ET.parse(ASSETS / "single.urdf").getroot()
     stage = Usd.Stage.CreateInMemory()
     UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
@@ -36,10 +39,10 @@ def build():
         parent = joint.find("parent").get("link")
         child = joint.find("child").get("link")
         offsets[child] = offsets[parent] + vector(joint.find("origin"))
-        if joint.get("name") in ("roll", "steer", "lift"):
+        if joint.get("name") in joints:
             groups[child] = [child]
         else:
-            groups["carriage"].append(child)
+            groups["palm" if moving_arm else "carriage"].append(child)
 
     for name, links in groups.items():
         body = UsdGeom.Xform.Define(stage, f"/UniArm/{name}")
@@ -92,7 +95,7 @@ def build():
         api.CreateDiagonalInertiaAttr(Gf.Vec3f(*values.tolist()))
         api.CreatePrincipalAxesAttr(Gf.Quatf(float(q[3]), Gf.Vec3f(*q[:3].tolist())))
 
-    for name in ("steer", "roll", "lift"):
+    for name in joints:
         node = robot.find(f"joint[@name='{name}']")
         linear = name == "lift"
         cls = UsdPhysics.PrismaticJoint if linear else UsdPhysics.RevoluteJoint
@@ -100,14 +103,16 @@ def build():
         joint.CreateBody0Rel().SetTargets([bodies[node.find("parent").get("link")]])
         joint.CreateBody1Rel().SetTargets([bodies[node.find("child").get("link")]])
         joint.CreateLocalPos0Attr(Gf.Vec3f(*vector(node.find("origin")).tolist()))
-        joint.CreateAxisAttr("Y" if name == "roll" else "Z")
+        joint.CreateAxisAttr("Z" if name in ("lift", "steer") else "Y")
         if name != "roll":
             factor = 1 if linear else 180 / np.pi
             joint.CreateLowerLimitAttr(float(node.find("limit").get("lower")) * factor)
             joint.CreateUpperLimitAttr(float(node.find("limit").get("upper")) * factor)
         UsdPhysics.DriveAPI.Apply(joint.GetPrim(), "linear" if linear else "angular")
-    stage.GetRootLayer().Export(str(ASSETS / "uniarm_locked.usdc"))
+    filename = "uniarm_moving.usdc" if moving_arm else "uniarm_locked.usdc"
+    stage.GetRootLayer().Export(str(ASSETS / filename))
 
 
 if __name__ == "__main__":
     build()
+    build(moving_arm=True)

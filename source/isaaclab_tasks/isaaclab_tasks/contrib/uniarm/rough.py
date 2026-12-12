@@ -36,6 +36,11 @@ class SpeedCommand(UniformVelocityCommand):
         super()._resample_command(env_ids)
         self.vel_command_b[env_ids, 0] *= self.max_speed / self.ceiling
 
+    def tracked_episode(self, env_ids):
+        """Check the completed episode before the command manager resets its counters."""
+        steps = self._step_count[env_ids]
+        return (steps > 0) & (self._error_xy_sum[env_ids] <= 0.2 * steps)
+
     def _update_metrics(self):
         super()._update_metrics()
         # Evaluate the upper fifth separately so standing still cannot unlock higher speeds.
@@ -45,7 +50,8 @@ class SpeedCommand(UniformVelocityCommand):
         self.totals += torch.stack(
             (
                 done.terminated.sum(),
-                (done.terminated | done.time_outs).sum(),
+                # A map exit truncates the sample without demonstrating sustained balance.
+                (done.terminated | (done.get_term("time_out") & ~done.get_term("map_edge"))).sum(),
                 error.sum(),
                 fast.sum(),
                 (error * fast).sum(),
@@ -85,8 +91,11 @@ def terrain_levels(env, env_ids):
     """Advance after a full episode with travel beyond the central platform."""
     ground = env.scene.terrain
     offset = env.scene["robot"].data.root_pos_w.torch[env_ids, :2] - env.scene.env_origins[env_ids, :2]
-    failed = env.termination_manager.terminated[env_ids]
-    passed = env.termination_manager.time_outs[env_ids] & ~failed & (offset.norm(dim=1) > 0.8)
+    done = env.termination_manager
+    failed = done.terminated[env_ids]
+    completed = done.get_term("time_out")[env_ids] & ~done.get_term("map_edge")[env_ids]
+    tracked = env.command_manager.get_term("velocity").tracked_episode(env_ids)
+    passed = completed & ~failed & tracked & (offset.norm(dim=1) > 0.8)
     ground.update_env_origins(env_ids, passed, failed)
     return ground.terrain_levels.float().mean()
 
@@ -108,7 +117,8 @@ class RoughScene(Scene):
             size=(4.0, 4.0),
             num_rows=4,
             num_cols=6,
-            border_width=2.0,
+            # Leave room for 15 s at 1 m/s from every spawn, plus recovery motion.
+            border_width=18.0,
             horizontal_scale=0.025,
             vertical_scale=0.001,
             sub_terrains={
@@ -135,6 +145,7 @@ class UniArmRoughEnvCfg(UniArmEnvCfg):
     def __post_init__(self):
         super().__post_init__()
         self.rewards.slip.params["follow_surface"] = True
+        self.rewards.drift.weight = -1.0
         self.commands.velocity.class_type = SpeedCommand
         self.commands.velocity.ranges.lin_vel_x = (0.0, 2.75)
         self.actions.drive.clip = {".*": (-50.0, 50.0)}

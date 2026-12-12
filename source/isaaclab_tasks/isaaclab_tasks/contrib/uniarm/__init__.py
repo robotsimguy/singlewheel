@@ -7,6 +7,17 @@
 
 import gymnasium as gym
 
+gym.register(
+    id="Isaac-UniArm-MovingArm-Rough-v0",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.moving:MovingArmEnvCfg",
+        "rsl_rl_cfg_entry_point": f"{__name__}.ppo:UniArmRoughPPOCfg",
+        "default_agent": "rsl_rl",
+    },
+)
+
 for variant in ("", "Baseline", "Adaptive"):
     suffix = f"-{variant}" if variant else ""
     gym.register(

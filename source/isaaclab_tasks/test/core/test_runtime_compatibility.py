@@ -1,0 +1,160 @@
+# Copyright (c) 2022-2026, The Isaac Lab Project Developers (https://github.com/isaac-sim/IsaacLab/blob/main/CONTRIBUTORS.md).
+# All rights reserved.
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+"""Tests for runtime-compatibility validation in ``isaaclab.app.sim_launcher``.
+
+The OVRTX renderer is kitless and cannot run together with Isaac Sim / Kit
+runtimes (``PhysxCfg`` physics or an explicit Kit experience). These tests verify that
+invalid composed configurations raise a clear error identifying compatible
+concrete renderer configurations. No Kit/GPU required.
+"""
+
+import argparse
+from collections import namedtuple
+
+import pytest
+from isaaclab_isaacsim.physics import PhysxCfg
+from isaaclab_newton.physics import NewtonCfg
+from isaaclab_ov.physics import OvPhysxCfg
+from isaaclab_ov.renderers import OVRTXRendererCfg
+
+from isaaclab.app import validate_launch
+
+import isaaclab_tasks  # noqa: F401
+from isaaclab_tasks.utils import resolve_task_config
+
+_CAMERA_PRESETS_TASK = "Isaac-Cartpole-Camera-Direct"
+
+
+# ---------------------------------------------------------------------------
+# Invalid: OVRTX renderer + Isaac Sim / Kit
+# ---------------------------------------------------------------------------
+
+
+def test_isaacsim_physx_plus_ovrtx_raises():
+    """Isaac Sim PhysX plus OVRTX is the canonical invalid combination."""
+    env_cfg, _ = resolve_task_config(_CAMERA_PRESETS_TASK, None, overrides=["presets=ovrtx"])
+    env_cfg.sim.physics = PhysxCfg()
+    with pytest.raises(ValueError) as excinfo:
+        validate_launch(env_cfg)
+    msg = str(excinfo.value)
+    assert "PhysxCfg" in msg
+
+
+def test_explicit_kit_experience_plus_ovrtx_raises():
+    """An explicit Kit experience must conflict with OVRTX."""
+    env_cfg, _ = resolve_task_config(_CAMERA_PRESETS_TASK, None, overrides=["presets=newton,ovrtx"])
+
+    with pytest.raises(ValueError, match="explicit Kit experience"):
+        validate_launch(env_cfg, argparse.Namespace(experience="custom.kit"))
+
+
+# ---------------------------------------------------------------------------
+# Invalid: OvPhysX physics + Isaac Sim / Kit
+# ---------------------------------------------------------------------------
+
+
+def test_ovphysx_plus_kit_physics_raises():
+    """Two physics configs cannot pull OvPhysX and Kit into the same process."""
+    mixed_cfg = argparse.Namespace(
+        ovphysx_physics=OvPhysxCfg(),
+        kit_physics=PhysxCfg(),
+    )
+
+    with pytest.raises(ValueError, match="PhysxCfg"):
+        validate_launch(mixed_cfg)
+
+
+def test_explicit_kit_experience_plus_ovphysx_raises():
+    """An explicit Kit experience must conflict with OvPhysX."""
+    env_cfg, _ = resolve_task_config(_CAMERA_PRESETS_TASK, None, overrides=["presets=ovphysx,ovrtx"])
+    launcher_args = argparse.Namespace(experience="custom.kit")
+
+    with pytest.raises(ValueError, match="explicit Kit experience"):
+        validate_launch(env_cfg, launcher_args)
+
+
+# ---------------------------------------------------------------------------
+# Valid combinations: must NOT raise
+# ---------------------------------------------------------------------------
+
+
+def test_default_newton_plus_ovrtx_is_valid():
+    """The default Newton backend supports the default OVRTX renderer."""
+    env_cfg, _ = resolve_task_config(_CAMERA_PRESETS_TASK, None, overrides=["presets=ovrtx"])
+
+    assert isinstance(env_cfg.sim.physics, NewtonCfg)
+    validate_launch(env_cfg)
+
+    assert isinstance(env_cfg.scene.tiled_camera.renderer_cfg, OVRTXRendererCfg)
+
+
+def test_explicit_physx_plus_ovrtx_resolves_to_ovphysx():
+    """The ``physx`` preset selects OvPhysX when paired with OVRTX."""
+    env_cfg, _ = resolve_task_config(_CAMERA_PRESETS_TASK, None, overrides=["presets=physx,ovrtx"])
+    validate_launch(env_cfg)
+
+    assert isinstance(env_cfg.sim.physics, OvPhysxCfg)
+    assert isinstance(env_cfg.scene.tiled_camera.renderer_cfg, OVRTXRendererCfg)
+
+
+def test_unset_physics_needs_no_kit_and_can_share_ovrtx():
+    """Launch validation counts no Kit requirement for a config without physics, so OVRTX can run with it."""
+    _, kit_sources = validate_launch(argparse.Namespace(renderer=OVRTXRendererCfg()))
+
+    assert not kit_sources
+
+
+def test_default_preset_is_valid():
+    """The default preset (Newton + Newton renderer) is supported."""
+    env_cfg, _ = resolve_task_config(_CAMERA_PRESETS_TASK, None, overrides=["presets=default"])
+    validate_launch(env_cfg)
+
+
+def test_rtx_with_default_newton_is_valid_and_resolves_to_ovrtx():
+    """The RTX selector resolves to OVRTX with the default Newton backend."""
+    env_cfg, _ = resolve_task_config(_CAMERA_PRESETS_TASK, None, overrides=["presets=rtx"])
+    validate_launch(env_cfg)
+
+    assert isinstance(env_cfg.sim.physics, NewtonCfg)
+    assert isinstance(env_cfg.scene.tiled_camera.renderer_cfg, OVRTXRendererCfg)
+
+
+def test_renderer_selector_physx_rtx_is_valid_and_resolves_to_ovphysx_and_ovrtx():
+    """The PhysX and RTX selectors choose OvPhysX and OVRTX."""
+    env_cfg, _ = resolve_task_config(_CAMERA_PRESETS_TASK, None, overrides=["physics=physx", "renderer=rtx"])
+    validate_launch(env_cfg)
+
+    assert isinstance(env_cfg.sim.physics, OvPhysxCfg)
+    assert isinstance(env_cfg.scene.tiled_camera.renderer_cfg, OVRTXRendererCfg)
+
+
+def test_rtx_with_ovphysx_is_valid_and_resolves_to_ovrtx():
+    """The RTX preset chooses OVRTX for an OvPhysX kitless run."""
+    env_cfg, _ = resolve_task_config(_CAMERA_PRESETS_TASK, None, overrides=["presets=ovphysx,rtx"])
+    validate_launch(env_cfg)
+
+    assert isinstance(env_cfg.scene.tiled_camera.renderer_cfg, OVRTXRendererCfg)
+
+
+@pytest.mark.parametrize(
+    "presets, expected_renderer",
+    [("physx,rtx", OVRTXRendererCfg)],
+)
+def test_repeated_launch_preserves_selected_configs_and_aliases(presets, expected_renderer):
+    """Replace shared renderer references without rebuilding unrelated named tuples."""
+    env_cfg, _ = resolve_task_config(_CAMERA_PRESETS_TASK, None, overrides=[f"presets={presets}"])
+    assembly = namedtuple("Assembly", "socket")("fixture")
+    tree = {"env": env_cfg, "renderers": (env_cfg.scene.tiled_camera.renderer_cfg,), "assemblies": (assembly,)}
+    args = argparse.Namespace()
+    configs, _ = validate_launch(tree, args)
+    physics, renderer = env_cfg.sim.physics, env_cfg.scene.tiled_camera.renderer_cfg
+    assert isinstance(renderer, expected_renderer)
+    assert sum(node is renderer for node in configs) == 1
+    assert sum(node is physics for node in configs) == 1
+    assert tree["renderers"][0] is renderer
+    assert tree["assemblies"][0] is assembly
+    validate_launch(tree, args)
+    assert env_cfg.sim.physics is physics and env_cfg.scene.tiled_camera.renderer_cfg is renderer

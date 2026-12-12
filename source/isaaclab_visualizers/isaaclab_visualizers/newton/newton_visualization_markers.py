@@ -1,0 +1,493 @@
+# Copyright (c) 2022-2026, The Isaac Lab Project Developers (https://github.com/isaac-sim/IsaacLab/blob/main/CONTRIBUTORS.md).
+# All rights reserved.
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+"""Newton-family implementation for :class:`VisualizationMarkers`."""
+
+from __future__ import annotations
+
+import logging
+import weakref
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+import numpy as np
+import torch
+import warp as wp
+from newton import Axis, Mesh
+from newton.viewer import ViewerBase, ViewerRerun
+
+import isaaclab.sim as sim_utils
+from isaaclab.markers.visualization_markers_cfg import VisualizationMarkersCfg
+from isaaclab.utils.math import quat_apply
+
+logger = logging.getLogger(__name__)
+
+_UNBOUND_DEFAULT_FALLBACK_GRAY = (0.18, 0.18, 0.18)
+
+
+@dataclass(frozen=True)
+class _NewtonMarkerSpec:
+    renderer: Literal["mesh", "frame", "none"]
+    mesh_type: Literal["arrow", "box", "sphere", "cylinder", "capsule", "cone", "usd"] | None = None
+    mesh_params: dict[str, float | tuple[float, float, float]] | None = None
+    scale: tuple[float, float, float] | None = None
+    color: tuple[float, float, float] | None = None
+    line_width: float = 0.0025
+    texture: Any | None = None
+    # Pre-loaded newton.Mesh for "usd" mesh_type; excluded from hash/compare since Mesh is unhashable.
+    preloaded_mesh: Any | None = field(default=None, hash=False, compare=False)
+
+
+def render_newton_visualization_markers(
+    viewer: ViewerBase,
+    visible_env_ids: list[int] | None,
+    num_envs: int,
+) -> None:
+    """Render all active Newton visualization marker groups into a Newton-family viewer.
+
+    Args:
+        viewer: The Newton-family viewer the marker groups are logged into.
+        visible_env_ids: The env ids to draw markers for, or None for all envs.
+        num_envs: The number of environments the marker state is batched over.
+    """
+    for marker in viewer.marker_groups:
+        if not isinstance(marker, NewtonVisualizationMarkers):
+            continue
+        marker.render(viewer, visible_env_ids=visible_env_ids, num_envs=num_envs)
+
+
+class NewtonVisualizationMarkers:
+    """Newton-family backend for visualization markers."""
+
+    def __init__(self, cfg: VisualizationMarkersCfg, visible: bool = True):
+        self.cfg = cfg
+        self.group_id = f"{cfg.prim_path}_{id(self)}"
+        self.visible = visible
+        self.translations: torch.Tensor | None = None
+        self.orientations: torch.Tensor | None = None
+        self.scales: torch.Tensor | None = None
+        self.marker_indices: torch.Tensor | None = None
+        self.count = len(cfg.markers)
+        self._registered_meshes: dict[tuple[int, str], weakref.ref] = {}
+        self._batches: list[tuple[str, str, _NewtonMarkerSpec, int]] = []
+        self._rerun_batches: list[tuple[str, str, _NewtonMarkerSpec, int]] = []
+        batch_ids: dict[object, int] = {}
+        prototype_batches: list[int] = []
+        prototype_styles: list[tuple[float, ...]] = []
+        for index, (name, marker_cfg) in enumerate(cfg.markers.items()):
+            spec = _infer_newton_marker_cfg(marker_cfg)
+            if spec.renderer == "none":
+                logger.warning("Unsupported Newton marker prototype '%s' in '%s'; skipping.", name, self.group_id)
+                prototype_batches.append(-1)
+                prototype_styles.append((0.0,) * 6)
+                continue
+            # Only primitive geometry is shared; USD meshes can have different textures.
+            key = (spec.mesh_type, tuple(spec.mesh_params.items())) if spec.mesh_params else name
+            if key not in batch_ids:
+                batch_ids[key] = len(self._batches)
+                self._batches.append((f"{self.group_id}/{name}", f"{self.group_id}/meshes/{name}", spec, index))
+            batch = batch_ids[key]
+            prototype_batches.append(batch)
+            prototype_styles.append(
+                (*(spec.scale or _extract_scale_hint(marker_cfg)), *(spec.color or _extract_color(marker_cfg)))
+            )
+            # Rerun colors an entire batch with its first color. Share its mesh, not its draw batch.
+            self._rerun_batches.append((f"{self.group_id}/{name}", self._batches[batch][1], spec, index))
+        self._prototype_batches = torch.tensor(prototype_batches, dtype=torch.int32)
+        self._prototype_styles = torch.tensor(prototype_styles, dtype=torch.float32).reshape(-1, 6)
+
+        sim = sim_utils.SimulationContext.instance()
+        self._registry = sim.vis_marker_registry if sim is not None else None
+        if self._registry is not None:
+            self._registry.set_group(self.group_id, self)
+
+    def close(self) -> None:
+        """Remove marker backend from the simulation marker registry."""
+        registry = getattr(self, "_registry", None)
+        self._registry = None
+        if registry is not None:
+            registry.remove_group(self.group_id)
+
+    def set_visibility(self, visible: bool) -> None:
+        """Set marker visibility."""
+        if visible != self.visible and self._registry is not None:
+            self._registry.set_group(self.group_id, self)
+        self.visible = visible
+
+    def is_visible(self) -> bool:
+        """Return whether this marker group is visible."""
+        return self.visible
+
+    def visualize(
+        self,
+        translations: torch.Tensor | None,
+        orientations: torch.Tensor | None,
+        scales: torch.Tensor | None,
+        marker_indices: torch.Tensor | None,
+        environment_ids: torch.Tensor | None = None,
+    ) -> None:
+        """Update marker state consumed by Newton-family visualizers."""
+        del environment_ids
+        if translations is not None:
+            self.translations = translations.detach()
+            self.count = translations.shape[0]
+        if orientations is not None:
+            self.orientations = orientations.detach()
+            self.count = orientations.shape[0]
+        if scales is not None:
+            self.scales = scales.detach()
+            self.count = scales.shape[0]
+        if marker_indices is not None:
+            self.marker_indices = marker_indices.detach().to(dtype=torch.int32)
+            self.count = marker_indices.shape[0]
+        if self._registry is not None:
+            self._registry.set_group(self.group_id, self)
+
+    def render(
+        self,
+        viewer: ViewerBase,
+        visible_env_ids: list[int] | None,
+        num_envs: int,
+    ) -> None:
+        """Render marker state to a Newton viewer.
+
+        Marker batches divisible by ``num_envs`` are interpreted as dense environment-major arrays
+        with shape ``(num_envs, markers_per_env, ...)``. Other batches are rendered as global markers.
+
+        Args:
+            viewer: The Newton-family viewer the marker batches are logged into.
+            visible_env_ids: The env ids to draw markers for, or None for all envs.
+            num_envs: The number of environments the marker state is batched over.
+        """
+        translations = self.translations
+        orientations = self.orientations
+        scales = self.scales
+        marker_indices = self.marker_indices
+        count = self.count
+
+        if self.visible and count > 0 and num_envs > 0 and count % num_envs == 0:
+            markers_per_env = count // num_envs
+            env_selection = slice(num_envs) if visible_env_ids is None else visible_env_ids
+            selected_env_count = num_envs if visible_env_ids is None else len(visible_env_ids)
+            if translations is not None:
+                translations = translations.reshape(num_envs, markers_per_env, 3)[env_selection]
+            if orientations is not None:
+                orientations = orientations.reshape(num_envs, markers_per_env, 4)[env_selection].flatten(0, 1)
+            if scales is not None:
+                scales = scales.reshape(num_envs, markers_per_env, 3)[env_selection].flatten(0, 1)
+            if marker_indices is not None:
+                marker_indices = marker_indices.reshape(num_envs, markers_per_env)[env_selection].flatten(0, 1)
+            count = selected_env_count * markers_per_env
+            if translations is not None:
+                if viewer.world_offsets is not None:
+                    offsets = wp.to_torch(viewer.world_offsets)[env_selection].to(translations)
+                    translations = translations + offsets[:, None, :]
+                translations = translations.flatten(0, 1)
+
+        rerun = isinstance(viewer, ViewerRerun)
+        batches = self._rerun_batches if rerun else self._batches
+        if not self.visible or count == 0:
+            for batch_name, mesh_name, spec, _ in batches:
+                if spec.renderer == "mesh":
+                    self._ensure_mesh_registered(viewer, mesh_name, spec)
+                    viewer.log_instances(batch_name, mesh_name, None, None, None, None, hidden=True)
+                else:
+                    viewer.log_lines(batch_name, None, None, None, hidden=True)
+            return
+        if translations is None or not batches:
+            return
+
+        device = viewer.device
+        stream = wp.stream_from_torch(torch.cuda.current_stream(translations.device)) if translations.is_cuda else None
+        # Warp consumes Torch storage on its producing stream, including non-default streams.
+        with wp.ScopedStream(stream, sync_exit=True):
+            num_markers = translations.shape[0]
+            if orientations is None:
+                orientations = translations.new_tensor((0.0, 0.0, 0.0, 1.0)).expand(num_markers, -1)
+            self._prototype_batches = self._prototype_batches.to(translations.device)
+            self._prototype_styles = self._prototype_styles.to(translations)
+            indices = (
+                translations.new_zeros(num_markers, dtype=torch.int32) if marker_indices is None else marker_indices
+            )
+            valid = (indices >= 0) & (indices < len(self._prototype_batches))
+            selected = indices.clamp(0, len(self._prototype_batches) - 1)
+            instance_batches = torch.index_select(self._prototype_batches, 0, selected)
+            instance_scales, instance_colors = torch.index_select(self._prototype_styles, 0, selected).split(3, dim=1)
+            if scales is not None:
+                instance_scales = instance_scales * scales
+            xforms = None
+            for batch_id, (batch_name, mesh_name, spec, prototype) in enumerate(batches):
+                shown = valid & (indices == prototype if rerun else instance_batches == batch_id)
+                marker_scales = instance_scales * shown.unsqueeze(-1)
+                if spec.renderer == "frame":
+                    starts, ends, colors = _build_frame_lines(translations, orientations, marker_scales)
+                    viewer.log_lines(
+                        batch_name,
+                        wp.from_torch(starts.float().contiguous(), dtype=wp.vec3).to(device),
+                        wp.from_torch(ends.float().contiguous(), dtype=wp.vec3).to(device),
+                        wp.from_torch(colors.float().contiguous(), dtype=wp.vec3).to(device),
+                        width=spec.line_width,
+                        hidden=False,
+                    )
+                    continue
+                self._ensure_mesh_registered(viewer, mesh_name, spec)
+                if xforms is None:
+                    xforms = wp.from_torch(
+                        torch.cat((translations, orientations), dim=1).float(), dtype=wp.transform
+                    ).to(device)
+                # Hidden slots must carry this batch's color too: Rerun reads colors[0].
+                colors = self._prototype_styles[prototype, 3:].expand(num_markers, -1) if rerun else instance_colors
+                materials = translations.new_tensor((0.0, 0.0, 0.0, float(spec.texture is not None)))
+                viewer.log_instances(
+                    batch_name,
+                    mesh_name,
+                    xforms,
+                    wp.from_torch(marker_scales.float().contiguous(), dtype=wp.vec3).to(device),
+                    wp.from_torch(colors.float().contiguous(), dtype=wp.vec3).to(device),
+                    wp.from_torch(materials.expand(num_markers, -1).float().contiguous(), dtype=wp.vec4).to(device),
+                    hidden=False,
+                )
+
+    def _ensure_mesh_registered(self, viewer: ViewerBase, mesh_name: str, spec: _NewtonMarkerSpec) -> None:
+        # Registration belongs to each viewer's model: set_model() discards the meshes logged for the previous one.
+        registered_key = (id(viewer), mesh_name)
+        registered_model = self._registered_meshes.get(registered_key)
+        if registered_model is not None and registered_model() is viewer.model:
+            return
+        mesh = _create_mesh(spec)
+        viewer.log_mesh(
+            mesh_name,
+            wp.array(mesh.vertices.astype(np.float32), dtype=wp.vec3, device=viewer.device),
+            wp.array(mesh.indices.astype(np.int32), dtype=wp.int32, device=viewer.device),
+            normals=wp.array(mesh.normals.astype(np.float32), dtype=wp.vec3, device=viewer.device)
+            if mesh.normals is not None and mesh.normals.size
+            else None,
+            uvs=wp.array(mesh.uvs.astype(np.float32), dtype=wp.vec2, device=viewer.device)
+            if mesh.uvs is not None and mesh.uvs.size
+            else None,
+            texture=spec.texture,
+            hidden=True,
+        )
+        self._registered_meshes[registered_key] = weakref.ref(viewer.model)
+
+
+def _infer_newton_marker_cfg(marker_cfg: object) -> _NewtonMarkerSpec:
+    cfg_type = type(marker_cfg).__name__
+
+    if cfg_type == "SphereCfg":
+        return _NewtonMarkerSpec(renderer="mesh", mesh_type="sphere", mesh_params={"radius": float(marker_cfg.radius)})
+    if cfg_type == "CuboidCfg":
+        return _NewtonMarkerSpec(
+            renderer="mesh", mesh_type="box", mesh_params={"size": tuple(float(v) for v in marker_cfg.size)}
+        )
+    if cfg_type in ("CylinderCfg", "CapsuleCfg", "ConeCfg"):
+        return _NewtonMarkerSpec(
+            renderer="mesh",
+            mesh_type=cfg_type.removesuffix("Cfg").lower(),
+            mesh_params={"radius": float(marker_cfg.radius), "height": float(marker_cfg.height)},
+        )
+
+    if cfg_type == "UsdFileCfg":
+        usd_path = str(marker_cfg.usd_path)
+        usd_path_lower = usd_path.lower()
+        default_scale = _extract_scale_hint(marker_cfg)
+        if usd_path_lower.endswith("arrow_x.usd"):
+            return _NewtonMarkerSpec(
+                renderer="mesh",
+                mesh_type="arrow",
+                mesh_params={"base_radius": 0.08, "base_height": 0.7, "cap_radius": 0.16, "cap_height": 0.3},
+                scale=(default_scale[0], default_scale[1] * 2.5, default_scale[2] * 2.5),
+            )
+        if usd_path_lower.endswith("frame_prim.usd"):
+            return _NewtonMarkerSpec(
+                renderer="frame", scale=default_scale, line_width=max(sum(default_scale) / 3 * 0.05, 0.0025)
+            )
+        newton_mesh = _load_usd_mesh(usd_path)
+        if newton_mesh is not None:
+            mesh_color = newton_mesh.color
+            color = (
+                (float(mesh_color[0]), float(mesh_color[1]), float(mesh_color[2])) if mesh_color is not None else None
+            )
+            return _NewtonMarkerSpec(
+                renderer="mesh",
+                mesh_type="usd",
+                scale=default_scale,
+                color=color,
+                texture=newton_mesh.texture,
+                preloaded_mesh=newton_mesh,
+            )
+
+    return _NewtonMarkerSpec(renderer="none")
+
+
+def _create_mesh(newton_cfg: _NewtonMarkerSpec):
+    mesh_params = newton_cfg.mesh_params or {}
+    if newton_cfg.mesh_type == "arrow":
+        return Mesh.create_arrow(
+            float(mesh_params["base_radius"]),
+            float(mesh_params["base_height"]),
+            cap_radius=float(mesh_params["cap_radius"]),
+            cap_height=float(mesh_params["cap_height"]),
+            up_axis=Axis.X,
+        )
+    if newton_cfg.mesh_type == "box":
+        size = mesh_params["size"]
+        return Mesh.create_box(float(size[0]) * 0.5, float(size[1]) * 0.5, float(size[2]) * 0.5)
+    if newton_cfg.mesh_type == "sphere":
+        return Mesh.create_sphere(radius=float(mesh_params["radius"]))
+    if newton_cfg.mesh_type == "cylinder":
+        return Mesh.create_cylinder(
+            float(mesh_params["radius"]),
+            float(mesh_params["height"]) * 0.5,
+            up_axis=Axis.Z,
+        )
+    if newton_cfg.mesh_type == "capsule":
+        return Mesh.create_capsule(
+            float(mesh_params["radius"]),
+            float(mesh_params["height"]) * 0.5,
+            up_axis=Axis.Z,
+        )
+    if newton_cfg.mesh_type == "cone":
+        return Mesh.create_cone(
+            float(mesh_params["radius"]),
+            float(mesh_params["height"]) * 0.5,
+            up_axis=Axis.Z,
+        )
+    if newton_cfg.mesh_type == "usd":
+        if newton_cfg.preloaded_mesh is None:
+            raise ValueError("USD marker spec missing preloaded_mesh — USD loading must have failed at init time.")
+        return newton_cfg.preloaded_mesh
+    raise ValueError(f"Unsupported Newton mesh type: {newton_cfg.mesh_type}")
+
+
+def _load_usd_mesh(usd_path: str) -> Mesh | None:
+    """Open a USD file and return a Newton :class:`~newton.Mesh` from the first :class:`UsdGeom.Mesh` prim found.
+
+    Material properties (color, texture) are resolved from the prim's bound USD material and stored
+    on the returned :class:`~newton.Mesh`.
+
+    Args:
+        usd_path: Absolute path or URL to a USD asset.
+
+    Returns:
+        A :class:`~newton.Mesh` with vertices, indices, normals, UVs, and material properties, or
+        ``None`` if the USD could not be opened or contains no mesh geometry.
+    """
+    try:
+        from pxr import Usd, UsdGeom  # noqa: PLC0415
+
+        from isaaclab.utils.assets import retrieve_file_path  # noqa: PLC0415
+
+        local_path = retrieve_file_path(usd_path)
+        stage = Usd.Stage.Open(local_path)
+        if stage is None:
+            logger.warning("[NewtonVisualizationMarkers] Failed to open USD stage: %s", usd_path)
+            return None
+        mesh_prims = [p for p in stage.Traverse() if p.IsA(UsdGeom.Mesh)]
+        from_prototype = False
+        if not mesh_prims:
+            # Instanceable USDs store geometry in prototypes rather than the main prim tree.
+            for proto in stage.GetPrototypes():
+                mesh_prims = [
+                    p for p in proto.GetFilteredChildren(Usd.TraverseInstanceProxies()) if p.IsA(UsdGeom.Mesh)
+                ]
+                if mesh_prims:
+                    from_prototype = True
+                    break
+        if not mesh_prims:
+            logger.warning("[NewtonVisualizationMarkers] No UsdGeom.Mesh prims found in USD: %s", usd_path)
+            return None
+        if len(mesh_prims) > 1:
+            logger.debug(
+                "[NewtonVisualizationMarkers] Multiple mesh prims in '%s'; using first: %s",
+                usd_path,
+                mesh_prims[0].GetPath(),
+            )
+        mesh = Mesh.create_from_usd(mesh_prims[0], load_normals=True, load_uvs=True)
+        if mesh is not None and from_prototype:
+            # Prototype prims carry a local transform (e.g. unit-cube → metres scale) that
+            # Mesh.create_from_usd does not apply. Bake it into vertex positions now.
+            from pxr import Gf  # noqa: PLC0415
+
+            xf = UsdGeom.Xformable(mesh_prims[0])
+            mat = xf.ComputeLocalToWorldTransform(Usd.TimeCode.Default())
+            if mat != Gf.Matrix4d(1):
+                # mesh.vertices may be a numpy array or a Warp array depending on Newton version.
+                verts = mesh.vertices
+                pts = verts.numpy() if hasattr(verts, "numpy") else np.asarray(verts)
+                ones = np.ones((len(pts), 1), dtype=np.float32)
+                mat_np = np.array(mat, dtype=np.float32).T
+                pts_world = (np.hstack([pts.astype(np.float32), ones]) @ mat_np)[:, :3]
+                if hasattr(verts, "numpy"):
+                    import warp as _wp  # noqa: PLC0415
+
+                    mesh.vertices = _wp.array(pts_world, dtype=_wp.vec3, device=verts.device)
+                else:
+                    mesh.vertices = pts_world
+        return mesh
+    except Exception:
+        logger.warning(
+            "[NewtonVisualizationMarkers] Failed to load USD mesh from '%s'; marker will not be rendered.",
+            usd_path,
+            exc_info=True,
+        )
+        return None
+
+
+def _extract_scale_hint(marker_cfg: object) -> tuple[float, float, float]:
+    scale = marker_cfg.scale if type(marker_cfg).__name__ == "UsdFileCfg" else None
+    if scale is None:
+        return (1.0, 1.0, 1.0)
+    return tuple(float(v) for v in scale)
+
+
+def _extract_color(marker_cfg: object) -> tuple[float, float, float]:
+    material_cfg = marker_cfg.visual_material
+    if material_cfg is None:
+        return _UNBOUND_DEFAULT_FALLBACK_GRAY
+
+    material_type = type(material_cfg).__name__
+    if material_type == "MdlFileCfg" and str(material_cfg.mdl_path).lower().endswith("omnipbr.mdl"):
+        brightness = 0.2 if material_cfg.albedo_brightness is None else float(material_cfg.albedo_brightness)
+        return (brightness, brightness, brightness)
+    if material_type == "PreviewSurfaceCfg":
+        return _extract_rgb(material_cfg.diffuse_color) or _UNBOUND_DEFAULT_FALLBACK_GRAY
+    if material_type == "GlassMdlCfg":
+        return _extract_rgb(material_cfg.glass_color) or _UNBOUND_DEFAULT_FALLBACK_GRAY
+
+    return _UNBOUND_DEFAULT_FALLBACK_GRAY
+
+
+def _extract_rgb(value: Any) -> tuple[float, float, float] | None:
+    if value is None:
+        return None
+    try:
+        rgb = tuple(float(v) for v in value)
+    except TypeError:
+        return None
+    if len(rgb) < 3:
+        return None
+    return (rgb[0], rgb[1], rgb[2])
+
+
+def _build_frame_lines(
+    translations: torch.Tensor,
+    orientations: torch.Tensor,
+    scales: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    unit_axes = (
+        torch.eye(3, dtype=torch.float32, device=translations.device).unsqueeze(0).repeat(translations.shape[0], 1, 1)
+    )
+    scaled_axes = unit_axes * scales.unsqueeze(1)
+    repeated_quats = orientations.unsqueeze(1).repeat(1, 3, 1).reshape(-1, 4)
+    rotated_axes = quat_apply(repeated_quats, scaled_axes.reshape(-1, 3)).reshape(-1, 3, 3)
+    starts = translations.unsqueeze(1).repeat(1, 3, 1).reshape(-1, 3)
+    ends = (translations.unsqueeze(1) + rotated_axes).reshape(-1, 3)
+    colors = torch.tensor(
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.35, 1.0]],
+        dtype=torch.float32,
+        device=translations.device,
+    ).repeat(translations.shape[0], 1)
+    return starts, ends, colors

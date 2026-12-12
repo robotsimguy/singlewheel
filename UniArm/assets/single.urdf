@@ -1,0 +1,260 @@
+<robot name="UniArm">
+  <mujoco>
+    <compiler discardvisual="false" strippath="false" />
+  </mujoco>
+  <link name="mast">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/mast.stl" />
+      </geometry>
+      <material name="mast_color">
+        <color rgba="0.55 0.72 0.78 1" />
+      </material>
+    </visual>
+    <inertial>
+      <mass value="0.546" />
+      <origin xyz="1.431496354e-18 8.946852213e-19 0.05407816399" />
+      <inertia ixx="0.0007781202322" ixy="-2.220845327e-22" ixz="-2.818807125e-20" iyy="0.0007781202322" iyz="-1.487494349e-20" izz="0.0001573499168" />
+    </inertial>
+    <collision>
+      <origin xyz="0 0 0.11" rpy="0 0 0" />
+      <geometry>
+        <box size="0.03 0.026 0.2" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="fork">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/fork.stl" />
+      </geometry>
+      <material name="fork_color">
+        <color rgba="0.95 0.42 0.09 1" />
+      </material>
+    </visual>
+    <inertial>
+      <mass value="0.246" />
+      <origin xyz="-2.250113005e-10 0.03411480952 -0.09409809797" />
+      <inertia ixx="0.0001920147075" ixy="-7.610356787e-13" ixz="3.820743492e-12" iyy="0.0001810208269" iyz="3.651875546e-05" izz="8.633456218e-05" />
+    </inertial>
+    <collision>
+      <origin xyz="0 0.035 -0.055" rpy="0 0 0" />
+      <geometry>
+        <box size="0.04 0.028 0.13" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="wheel">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/wheel.stl" />
+      </geometry>
+      <material name="wheel_color">
+        <color rgba="0.11 0.16 0.21 1" />
+      </material>
+    </visual>
+    <inertial>
+      <mass value="0.1" />
+      <origin xyz="0 0.001700100144 0" />
+      <inertia ixx="8.435472208e-05" ixy="-1.444056844e-21" ixz="-1.32463363e-21" iyy="0.0001565543124" iyz="-3.755342462e-21" izz="8.435472208e-05" />
+    </inertial>
+    <collision>
+      <origin xyz="0 0 0" rpy="1.570796327 0 0" />
+      <geometry>
+        <cylinder radius=".055" length=".030" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="carriage">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/carriage.stl" />
+      </geometry>
+      <material name="carriage_color">
+        <color rgba="0.11 0.16 0.21 1" />
+      </material>
+    </visual>
+    <inertial>
+      <mass value="0.467" />
+      <origin xyz="2.586558139e-18 -0.01642628236 -0.09905616753" />
+      <inertia ixx="0.004797572933" ixy="-6.824831194e-21" ixz="-2.202701047e-21" iyy="0.004652919344" iyz="-0.0007743475949" izz="0.0002902136745" />
+    </inertial>
+    <collision>
+      <origin xyz="0 0 -0.1" rpy="0 0 0" />
+      <geometry>
+        <box size="0.04 0.042 0.19" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="upper">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/upper.stl" />
+      </geometry>
+      <material name="upper_color">
+        <color rgba="0.55 0.72 0.78 1" />
+      </material>
+    </visual>
+    <inertial>
+      <mass value="0.251" />
+      <origin xyz="-6.794034127e-18 0 0.2320861659" />
+      <inertia ixx="0.001304890544" ixy="-4.354503493e-22" ixz="-1.683772481e-19" iyy="0.001299826225" iyz="-8.927880419e-21" izz="7.958917501e-05" />
+    </inertial>
+    <collision>
+      <origin xyz="0 0 0.1291421356" rpy="0 0 0" />
+      <geometry>
+        <box size="0.032 0.04 0.22" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="lower">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/lower.stl" />
+      </geometry>
+      <material name="lower_color">
+        <color rgba="0.55 0.72 0.78 1" />
+      </material>
+    </visual>
+    <inertial>
+      <mass value="0.251" />
+      <origin xyz="-1.358806825e-17 -4.670898462e-18 0.2320861659" />
+      <inertia ixx="0.001304890544" ixy="-2.537380609e-21" ixz="-2.448366471e-19" iyy="0.001299826225" iyz="-8.030565493e-21" izz="7.958917501e-05" />
+    </inertial>
+    <collision>
+      <origin xyz="0 0 0.1291421356" rpy="0 0 0" />
+      <geometry>
+        <box size="0.032 0.04 0.22" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="palm">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/palm.stl" />
+      </geometry>
+      <material name="palm_color">
+        <color rgba="0.95 0.42 0.09 1" />
+      </material>
+    </visual>
+    <inertial>
+      <mass value="0.236" />
+      <origin xyz="-1.354848437e-17 -7.451666403e-18 0.05517432976" />
+      <inertia ixx="0.0001012825909" ixy="-2.696521216e-21" ixz="-1.984668841e-20" iyy="9.339057396e-05" iyz="-8.430438692e-21" izz="7.71498057e-05" />
+    </inertial>
+    <collision>
+      <origin xyz="0 0 0.059" rpy="0 0 0" />
+      <geometry>
+        <box size="0.046 0.095 0.052" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/right.stl" />
+      </geometry>
+      <material name="right_color">
+        <color rgba="0.11 0.16 0.21 1" />
+      </material>
+    </visual>
+    <inertial>
+      <mass value="0.012" />
+      <origin xyz="-5.684341886e-17 -0.03438888889 0.02472222222" />
+      <inertia ixx="3.274592593e-06" ixy="-5.919234051e-22" ixz="8.486191897e-22" iyy="3.172407407e-06" iyz="-5.17037037e-07" izz="8.621851852e-07" />
+    </inertial>
+    <collision>
+      <origin xyz="0 -0.0275 0.0325" rpy="0 0 0" />
+      <geometry>
+        <box size="0.02 0.005 0.055" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/left.stl" />
+      </geometry>
+      <material name="left_color">
+        <color rgba="0.11 0.16 0.21 1" />
+      </material>
+    </visual>
+    <inertial>
+      <mass value="0.012" />
+      <origin xyz="-2.842170943e-17 0.03438888889 0.02472222222" />
+      <inertia ixx="3.274592593e-06" ixy="1.436597409e-23" ixz="3.297544835e-22" iyy="3.172407407e-06" iyz="5.17037037e-07" izz="8.621851852e-07" />
+    </inertial>
+    <collision>
+      <origin xyz="0 0.0275 0.0325" rpy="0 0 0" />
+      <geometry>
+        <box size="0.02 0.005 0.055" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="steer" type="revolute">
+    <parent link="mast" />
+    <child link="fork" />
+    <origin xyz="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-3.14" upper="3.14" effort="5.5" velocity="50" />
+  </joint>
+  <joint name="roll" type="continuous">
+    <parent link="fork" />
+    <child link="wheel" />
+    <origin xyz="0 0 -0.1" />
+    <axis xyz="0 1 0" />
+    <limit lower="0" upper="0" effort="5.5" velocity="50" />
+  </joint>
+  <joint name="lift" type="prismatic">
+    <parent link="mast" />
+    <child link="carriage" />
+    <origin xyz="0 0 0.282" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.01" upper="0.1" effort="80" velocity="0.3" />
+  </joint>
+  <joint name="shoulder" type="revolute">
+    <parent link="carriage" />
+    <child link="upper" />
+    <origin xyz="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-2" upper="2" effort="5.5" velocity="50" />
+  </joint>
+  <joint name="elbow" type="revolute">
+    <parent link="upper" />
+    <child link="lower" />
+    <origin xyz="0 0 0.2582842712" />
+    <axis xyz="0 1 0" />
+    <limit lower="-2" upper="2" effort="5.5" velocity="50" />
+  </joint>
+  <joint name="wrist" type="revolute">
+    <parent link="lower" />
+    <child link="palm" />
+    <origin xyz="0 0 0.2582842712" />
+    <axis xyz="0 1 0" />
+    <limit lower="-2" upper="2" effort="5.5" velocity="50" />
+  </joint>
+  <joint name="left_close" type="prismatic">
+    <parent link="palm" />
+    <child link="left" />
+    <origin xyz="0 0 0.085" />
+    <axis xyz="0 -1 0" />
+    <limit lower="0" upper="0.025" effort="15" velocity="0.05" />
+  </joint>
+  <joint name="right_close" type="prismatic">
+    <parent link="palm" />
+    <child link="right" />
+    <origin xyz="0 0 0.085" />
+    <axis xyz="0 1 0" />
+    <limit lower="0" upper="0.025" effort="15" velocity="0.05" />
+    <mimic joint="left_close" multiplier="1" offset="0" />
+  </joint>
+</robot>

@@ -1,0 +1,32 @@
+# Copyright (c) 2022-2026, The Isaac Lab Project Developers (https://github.com/isaac-sim/IsaacLab/blob/main/CONTRIBUTORS.md).
+# All rights reserved.
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+"""UniArm single-wheel locomotion."""
+
+import gymnasium as gym
+
+for variant in ("", "Baseline", "Adaptive"):
+    suffix = f"-{variant}" if variant else ""
+    gym.register(
+        id=f"Isaac-UniArm-Velocity-Flat{suffix}-v0",
+        entry_point="isaaclab.envs:ManagerBasedRLEnv",
+        disable_env_checker=True,
+        kwargs={
+            "env_cfg_entry_point": f"{__name__}.config:UniArm{variant}EnvCfg",
+            "rsl_rl_cfg_entry_point": f"{__name__}.ppo:UniArmPPOCfg",
+            "default_agent": "rsl_rl",
+        },
+    )
+
+gym.register(
+    id="Isaac-UniArm-Velocity-Rough-v0",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.rough:UniArmRoughEnvCfg",
+        "rsl_rl_cfg_entry_point": f"{__name__}.ppo:UniArmRoughPPOCfg",
+        "default_agent": "rsl_rl",
+    },
+)

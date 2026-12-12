@@ -1,0 +1,123 @@
+# Copyright (c) 2022-2026, The Isaac Lab Project Developers (https://github.com/isaac-sim/IsaacLab/blob/main/CONTRIBUTORS.md).
+# All rights reserved.
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+"""Utilities for synchronizing XR anchor pose with a reference prim and XR config."""
+
+from __future__ import annotations
+
+import logging
+import math
+from collections.abc import Callable
+
+import numpy as np
+
+logger = logging.getLogger(__name__)
+
+
+from .xr_cfg import XrAnchorRotationMode
+
+
+class _XrAnchorPosePolicy:
+    """Own the shared reference-relative anchor policy, without Kit or Stage I/O."""
+
+    def __init__(self, xr_cfg):
+        self._xr_cfg = xr_cfg
+        self.reset()
+
+    def reset(self):
+        self.__anchor_prim_initial_quat = None
+        self.__anchor_prim_initial_height = None
+        self.__smoothed_anchor_quat = None
+        self.__last_anchor_quat = None
+        self.__anchor_rotation_enabled = True
+
+        # Cached anchor world transform (pos, quat_xyzw) set by update().
+        # Reading back from the prim hierarchy is unreliable when the anchor is a child of a
+        # physics-driven prim (e.g. the pelvis) because Fabric computes the hierarchy world
+        # matrix using the physics-updated parent while the local xform was decomposed against
+        # the USD-level parent, which can diverge.
+        self.__cached_world_pos: np.ndarray | None = None
+        self.__cached_world_quat_xyzw: np.ndarray | None = None
+
+    def toggle_anchor_rotation(self):
+        self.__anchor_rotation_enabled = not self.__anchor_rotation_enabled
+        logger.info(f"XR: Toggling anchor rotation: {self.__anchor_rotation_enabled}")
+
+    def get_world_transform(self):
+        if self.__cached_world_pos is None:
+            return None
+        return self.__cached_world_pos.copy(), self.__cached_world_quat_xyzw.copy()
+
+    def update(self, world_T_reference, dt: float | Callable[[], float]):
+        # Let the selected runtime initialize USD before loading its native math types.
+        # An eager standalone USD import can prevent Kit RTX startup.
+        from pxr import Gf as pxrGf
+
+        if world_T_reference is not None:
+            rt_matrix = pxrGf.Matrix4d(world_T_reference.T.tolist())
+            rt_pos = rt_matrix.ExtractTranslation()
+            if self.__anchor_prim_initial_quat is None:
+                self.__anchor_prim_initial_quat = rt_matrix.ExtractRotationQuat()
+            if self._xr_cfg.fixed_anchor_height:
+                if self.__anchor_prim_initial_height is None:
+                    self.__anchor_prim_initial_height = rt_pos[2]
+                rt_pos[2] = self.__anchor_prim_initial_height
+            pxr_anchor_pos = rt_pos + pxrGf.Vec3d(*self._xr_cfg.anchor_pos)
+        else:
+            rt_matrix = None
+            pxr_anchor_pos = pxrGf.Vec3d(*self._xr_cfg.anchor_pos)
+        x, y, z, w = self._xr_cfg.anchor_rot
+        pxr_cfg_quat = pxrGf.Quatd(w, pxrGf.Vec3d(x, y, z))
+
+        pxr_anchor_quat = pxr_cfg_quat
+
+        if rt_matrix is not None:
+            if self._xr_cfg.anchor_rotation_mode in (
+                XrAnchorRotationMode.FOLLOW_PRIM,
+                XrAnchorRotationMode.FOLLOW_PRIM_SMOOTHED,
+            ):
+                rt_prim_quat = rt_matrix.ExtractRotationQuat()
+                rt_delta_quat = rt_prim_quat * self.__anchor_prim_initial_quat.GetInverse()
+                pxr_delta_quat = pxrGf.Quatd(rt_delta_quat.GetReal(), pxrGf.Vec3d(*rt_delta_quat.GetImaginary()))
+
+                # yaw-only about Z (right-handed, Z-up)
+                wq = pxr_delta_quat.GetReal()
+                ix, iy, iz = pxr_delta_quat.GetImaginary()
+                yaw = math.atan2(2.0 * (wq * iz + ix * iy), 1.0 - 2.0 * (iy * iy + iz * iz))
+                cy = math.cos(yaw * 0.5)
+                sy = math.sin(yaw * 0.5)
+                pxr_delta_yaw_only_quat = pxrGf.Quatd(cy, pxrGf.Vec3d(0.0, 0.0, sy))
+                pxr_anchor_quat = pxr_delta_yaw_only_quat * pxr_cfg_quat
+
+                if self._xr_cfg.anchor_rotation_mode == XrAnchorRotationMode.FOLLOW_PRIM_SMOOTHED:
+                    if self.__smoothed_anchor_quat is None:
+                        self.__smoothed_anchor_quat = pxr_anchor_quat
+                    else:
+                        step_dt = dt() if callable(dt) else dt
+                        alpha = 1.0 - math.exp(-step_dt / max(self._xr_cfg.anchor_rotation_smoothing_time, 1e-6))
+                        alpha = min(1.0, max(0.05, alpha))
+                        self.__smoothed_anchor_quat = pxrGf.Slerp(alpha, self.__smoothed_anchor_quat, pxr_anchor_quat)
+                        pxr_anchor_quat = self.__smoothed_anchor_quat
+
+        pxr_mat = pxrGf.Matrix4d()
+        pxr_mat.SetTranslateOnly(pxr_anchor_pos)
+
+        if self.__anchor_rotation_enabled:
+            pxr_final_quat = pxr_anchor_quat
+            self.__last_anchor_quat = pxr_anchor_quat
+        else:
+            if self.__last_anchor_quat is None:
+                self.__last_anchor_quat = pxr_anchor_quat
+            pxr_final_quat = self.__last_anchor_quat
+            self.__smoothed_anchor_quat = self.__last_anchor_quat
+
+        pxr_mat.SetRotateOnly(pxr_final_quat)
+
+        self.__cached_world_pos = np.array([pxr_anchor_pos[0], pxr_anchor_pos[1], pxr_anchor_pos[2]], dtype=np.float64)
+        fq_img = pxr_final_quat.GetImaginary()
+        self.__cached_world_quat_xyzw = np.array(
+            [fq_img[0], fq_img[1], fq_img[2], pxr_final_quat.GetReal()], dtype=np.float64
+        )
+        return pxr_mat

@@ -1,0 +1,68 @@
+{
+  "original": {
+    "episodes": 384,
+    "survival": 0.6953125,
+    "failures": 117.0,
+    "body_contacts": 117.0,
+    "exits": 0.0,
+    "velocity_error": 0.30904928851515945,
+    "stop_speed": 0.371502010089466,
+    "moving_error": 0.267833461670089,
+    "early_failures": 0.0
+  },
+  "bent": {
+    "episodes": 576,
+    "survival": 0.6163194444444444,
+    "failures": 221.0,
+    "body_contacts": 221.0,
+    "exits": 0.0,
+    "velocity_error": 0.39700978511407004,
+    "stop_speed": 0.4827246710206856,
+    "moving_error": 0.3457742139408955,
+    "early_failures": 11.0
+  },
+  "independent": {
+    "episodes": 480,
+    "survival": 0.7479166666666667,
+    "failures": 121.0,
+    "body_contacts": 121.0,
+    "exits": 0.0,
+    "velocity_error": 0.30891829215347283,
+    "stop_speed": 0.368898628580541,
+    "moving_error": 0.2707423163537173,
+    "early_failures": 0.0
+  },
+  "variable": {
+    "episodes": 288,
+    "survival": 0.5659722222222222,
+    "failures": 125.0,
+    "body_contacts": 125.0,
+    "exits": 0.0,
+    "velocity_error": 0.4138474455364171,
+    "stop_speed": 0.5110073664088848,
+    "moving_error": 0.34957000596245574,
+    "early_failures": 0.0
+  },
+  "disturbed": {
+    "episodes": 192,
+    "survival": 0.65625,
+    "failures": 66.0,
+    "body_contacts": 66.0,
+    "exits": 0.0,
+    "velocity_error": 0.33408922083784365,
+    "stop_speed": 0.3967074579113058,
+    "moving_error": 0.2923037033451219,
+    "early_failures": 4.0
+  },
+  "overall": {
+    "episodes": 1920,
+    "survival": 0.6614583333333334,
+    "failures": 650.0,
+    "body_contacts": 650.0,
+    "exits": 0.0,
+    "velocity_error": 0.3515896580412684,
+    "stop_speed": 0.4243706801297724,
+    "moving_error": 0.3052751358164389,
+    "early_failures": 15.0
+  }
+}

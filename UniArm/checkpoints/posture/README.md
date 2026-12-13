@@ -50,10 +50,14 @@ Checkpoint 22,600 is the baseline. Checkpoints in 500-iteration increments are a
 
 ## Wider arm targets after checkpoint 24,200
 
-The final 3,400 iterations retain the curriculum and give 10% of episode starts in the four varied-motion groups a deeper target. That is about 8% of starts across all five groups. In these episodes, one randomly selected joint receives a target of 80–100° in either direction. The two other targets stay within ±25°. The original-motion group keeps its usual routine. The training logs track survival and velocity error for wider-target episodes separately.
+The continuation from checkpoint 24,200 retains the curriculum and give 10% of episode starts in the four varied-motion groups a deeper target. That is about 8% of starts across all five groups. In these episodes, one randomly selected joint receives a target of 80–100° in either direction. The two other targets stay within ±25°. The original-motion group keeps its usual routine. The training logs track survival and velocity error for wider-target episodes separately.
 
 The continuation loads the policy, optimizer and normalization statistics from checkpoint 24,200. Simulator episodes and curriculum counters restart when the continuation launches. See the continuation settings in [env.yaml](params_wide/env.yaml) and [agent.yaml](params_wide/agent.yaml).
 
 The `evaluation_wide_*.json` files score deeper targets on a separate set of fixed scenarios. The `wide` row reports outcomes for episodes assigned a wider target and the fraction that physically reached at least 80°. The existing fixed evaluations at ±66° continue to track performance on the original distribution.
 
 To include wider targets in the viewer, append `--num_envs 20 env.wide_arm_probability=1.0` to the replay command. This selects wider targets for the four varied-motion groups.
+
+## Stopping at 5,000 episodes
+
+The run resumed from checkpoint 25,000 with a budget of 5,000 episode endings across all environments. Training stopped at checkpoint 25,049 after recording 5,096 endings. The budget is checked after each PPO update, so the final rollout can carry the count slightly past 5,000. The counts are recorded in [episode_budget.json](episode_budget.json).

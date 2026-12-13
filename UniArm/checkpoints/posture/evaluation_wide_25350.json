@@ -1,0 +1,80 @@
+{
+  "original": {
+    "episodes": 384,
+    "survival": 0.6927083333333334,
+    "failures": 118.0,
+    "body_contacts": 118.0,
+    "exits": 0.0,
+    "velocity_error": 0.31764179088199657,
+    "stop_speed": 0.3789600090267051,
+    "moving_error": 0.276888670688756,
+    "early_failures": 0.0
+  },
+  "bent": {
+    "episodes": 576,
+    "survival": 0.4236111111111111,
+    "failures": 332.0,
+    "body_contacts": 332.0,
+    "exits": 0.0,
+    "velocity_error": 0.4741061501737515,
+    "stop_speed": 0.5529043878610211,
+    "moving_error": 0.4271969888337503,
+    "early_failures": 7.0
+  },
+  "independent": {
+    "episodes": 480,
+    "survival": 0.47708333333333336,
+    "failures": 251.0,
+    "body_contacts": 251.0,
+    "exits": 0.0,
+    "velocity_error": 0.41037733506286594,
+    "stop_speed": 0.4783457418398367,
+    "moving_error": 0.36723393843906643,
+    "early_failures": 0.0
+  },
+  "variable": {
+    "episodes": 288,
+    "survival": 0.46875,
+    "failures": 153.0,
+    "body_contacts": 153.0,
+    "exits": 0.0,
+    "velocity_error": 0.42299752998933565,
+    "stop_speed": 0.502037867961698,
+    "moving_error": 0.36915847696250426,
+    "early_failures": 0.0
+  },
+  "disturbed": {
+    "episodes": 192,
+    "survival": 0.375,
+    "failures": 120.0,
+    "body_contacts": 120.0,
+    "exits": 0.0,
+    "velocity_error": 0.45266060644152456,
+    "stop_speed": 0.49978503017910075,
+    "moving_error": 0.4213878857272861,
+    "early_failures": 4.0
+  },
+  "overall": {
+    "episodes": 1920,
+    "survival": 0.49270833333333336,
+    "failures": 974.0,
+    "body_contacts": 974.0,
+    "exits": 0.0,
+    "velocity_error": 0.41141542059310154,
+    "stop_speed": 0.4793400478270343,
+    "moving_error": 0.36797545764919837,
+    "early_failures": 11.0
+  },
+  "wide": {
+    "episodes": 1536,
+    "survival": 0.4427083333333333,
+    "failures": 856.0,
+    "body_contacts": 856.0,
+    "exits": 0.0,
+    "velocity_error": 0.4411585362018584,
+    "stop_speed": 0.5121741761499785,
+    "moving_error": 0.39629560925747465,
+    "early_failures": 11.0,
+    "reached_80deg_rate": 0.9420573115348816
+  }
+}

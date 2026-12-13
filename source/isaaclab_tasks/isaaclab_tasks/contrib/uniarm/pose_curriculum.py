@@ -26,6 +26,9 @@ class PoseMotion(BoundedLift):
     def __init__(self, cfg, env):
         super().__init__(cfg, env)
         self.arm_ids = [self._asset.joint_names.index(name) for name in ARM]
+        self.wide_probability = env.cfg.wide_arm_probability + env.cfg.extra_shoulder_probability
+        if not (0 <= env.cfg.wide_arm_probability <= self.wide_probability <= 1):
+            raise ValueError("Arm sampling probabilities must be nonnegative and sum to at most one.")
         # Interleave cohorts across terrain columns. Each block of 20 has 4/6/5/3/2 robots.
         slots = (torch.arange(env.num_envs, device=self.device) * 7) % 20
         self.group = torch.bucketize(slots, slots.new_tensor([4, 10, 15, 18]), right=True)
@@ -39,6 +42,8 @@ class PoseMotion(BoundedLift):
         self.difficulty = torch.ones(5, device=self.device)
         self.wide = torch.zeros(env.num_envs, dtype=torch.bool, device=self.device)
         self.previous_wide = torch.zeros_like(self.wide)
+        self.wide_shoulder = torch.zeros_like(self.wide)
+        self.previous_wide_shoulder = torch.zeros_like(self.wide)
 
     def reset(self, env_ids=None):
         super().reset(env_ids)
@@ -54,9 +59,15 @@ class PoseMotion(BoundedLift):
         target = torch.empty_like(start).uniform_(-1, 1)
         # Bias challenging motions toward the outer part of the range, in either direction.
         target = torch.where(variable, target.sign() * (0.55 + 0.45 * target.abs()), target) * limit
-        if self._env.cfg.wide_arm_probability > 0.0:
-            wide = (~original) & (torch.rand_like(level) < self._env.cfg.wide_arm_probability)
+        cfg = self._env.cfg
+        if self.wide_probability > 0.0:
+            draw = torch.rand_like(level)
+            # Separate interval for extra shoulder targets preserves elbow and wrist sampling.
+            wide = (~original) & (draw < self.wide_probability)
             joint = torch.randint(len(ARM), (target.shape[0], 1), device=self.device)
+            shoulder = ARM.index("shoulder")
+            if cfg.extra_shoulder_probability > 0.0:
+                joint = torch.where(draw >= cfg.wide_arm_probability, shoulder, joint)
             wide_angle = torch.empty_like(level).uniform_(math.radians(80), math.radians(100))
             sign = torch.where(torch.rand_like(level) < 0.5, -1.0, 1.0)
             # Limit the two other joints when exploring a deep bend to reduce ground contact.
@@ -64,6 +75,8 @@ class PoseMotion(BoundedLift):
             target = torch.where(wide, wide_target, target)
             self.previous_wide[ids] = self.wide[ids]
             self.wide[ids] = wide.squeeze(1)
+            self.previous_wide_shoulder[ids] = self.wide_shoulder[ids]
+            self.wide_shoulder[ids] = (wide & (joint == shoulder)).squeeze(1)
         self.start[ids] = start
         self.delta[ids] = 0.5 * (target - start)
         period = torch.empty_like(start).uniform_(6, 12)
@@ -118,6 +131,7 @@ class PoseCommand(PostureCommand):
         super().__init__(cfg, env)
         self.outcomes = torch.zeros((env.num_envs, 4), device=self.device)
         self.wide_outcomes = torch.zeros_like(self.outcomes)
+        self.shoulder_outcomes = torch.zeros_like(self.outcomes)
         self.passes = 0
         self.warmup = True
 
@@ -130,10 +144,12 @@ class PoseCommand(PostureCommand):
         survived = full & ~failed & (steps >= self._env.max_episode_length - 1)
         valid = survived | failed
         outcome = torch.stack((valid, survived, self._error_xy_sum[ids] * valid, steps * valid), dim=1)
-        if self._env.cfg.wide_arm_probability > 0.0:
+        motion = self._env.action_manager.get_term("lift")
+        if motion.wide_probability > 0.0:
             # The action manager has already assigned the next episode's target.
-            wide = self._env.action_manager.get_term("lift").previous_wide[ids, None]
+            wide = motion.previous_wide[ids, None]
             self.wide_outcomes[ids] += outcome * wide
+            self.shoulder_outcomes[ids] += outcome * motion.previous_wide_shoulder[ids, None]
             outcome *= ~wide
         self.outcomes[ids] += outcome
         return super().reset(env_ids)
@@ -144,12 +160,13 @@ class PoseCommand(PostureCommand):
         totals = self.outcomes.new_zeros((len(GROUPS), 4))
         totals.index_add_(0, motion.group, self.outcomes)
         self.outcomes.zero_()
-        if self._env.cfg.wide_arm_probability > 0.0:
-            episodes, survivors, error, steps = self.wide_outcomes.sum(0).tolist()
-            self.last_window["wide_episodes"] = episodes
-            self.last_window["wide_survival"] = survivors / max(1, episodes)
-            self.last_window["wide_error"] = error / max(1, steps)
-            self.wide_outcomes.zero_()
+        if motion.wide_probability > 0.0:
+            for name, outcomes in (("wide", self.wide_outcomes), ("wide_shoulder", self.shoulder_outcomes)):
+                episodes, survivors, error, steps = outcomes.sum(0).tolist()
+                self.last_window[f"{name}_episodes"] = episodes
+                self.last_window[f"{name}_survival"] = survivors / max(1, episodes)
+                self.last_window[f"{name}_error"] = error / max(1, steps)
+                outcomes.zero_()
         passed = not self.warmup
         self.warmup = False
         for i, (episodes, survivors, error, steps) in enumerate(totals.tolist()):
@@ -181,6 +198,9 @@ class PoseCurriculumEnvCfg(PostureEnvCfg):
 
     wide_arm_probability: float = 0.0
     """Chance of a single 80–100 degree arm target in the four varied motion groups."""
+
+    extra_shoulder_probability: float = 0.0
+    """Additional probability of an 80–100 degree shoulder target in those groups."""
 
     def __post_init__(self):
         super().__post_init__()

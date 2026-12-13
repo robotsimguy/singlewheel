@@ -93,3 +93,15 @@ uv run python scripts/reinforcement_learning/train.py --task Isaac-UniArm-PoseCu
 ```
 
 The external arm commands continue to include occasional targets between 80° and 100°. The wide-angle results starting at 25,560 also report survival by the joint assigned that target. See the resolved [environment](params_all_actions/env.yaml) and [agent](params_all_actions/agent.yaml) settings.
+
+## More practice with deep shoulder bends from checkpoint 25,790
+
+The original-motion group continues its synchronized routine. In the four other groups each new episode has a 10% chance of a deep target chosen uniformly across the three joints and a separate 10% chance of a deep shoulder target. These choices are mutually exclusive. That raises the shoulder probability from 3.33% to 13.33% per eligible reset. The elbow and wrist each retain 3.33%. The selected joint moves toward 80–100° in either direction, with the other targets within ±25°.
+
+The fixed evaluation samples the same scenarios as before so that survival by joint stays comparable. The training mix changes the difficulty of the combined wide-angle score. Use the separate shoulder figures to track progress. Training reports the number of completed deep shoulder episodes, survival and planar tracking error for deep shoulder targets under `Curriculum/speed/wide_shoulder_*` in TensorBoard.
+
+```shell
+uv run python scripts/reinforcement_learning/train.py --task Isaac-UniArm-PoseCurriculum-Rough-v0 --num_envs 4096 --checkpoint UniArm/checkpoints/posture/model_25790.pt --max_iterations 9259 --run_name shoulder_focus agent.actor.class_name=MLPModel agent.actor.obs_normalization=true agent.algorithm.class_name=isaaclab_tasks.contrib.uniarm.wheel_exploration.ActionExplorationPPO agent.algorithm.entropy_coef=0.005 agent.save_interval=10 env.wide_arm_probability=0.10 env.extra_shoulder_probability=0.10
+```
+
+The [environment settings](params_shoulder/env.yaml) and [PPO settings](params_shoulder/agent.yaml) record this continuation. The checkpoint retains the marker for the earlier one-time action noise increase.

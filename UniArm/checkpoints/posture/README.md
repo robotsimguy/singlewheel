@@ -1,0 +1,48 @@
+# UniArm posture training
+
+This run resumed checkpoint 22,600 for 5,000 PPO iterations with 4,096 environments on rough terrain. The balance policy controls wheel speed, steering and lift. Shoulder, elbow and wrist follow separate commands. The policy observes their angles and rates along with the mast IMU and wheel encoders. Actor observation normalization uses the statistics stored in checkpoint 22,600. The critic updates its own statistics during training.
+
+## Replay
+
+After installing the dependencies in the [repository README](../../../README.md), run this command from the repository root.
+
+```shell
+uv run python UniArm/replay.py --task Isaac-UniArm-PoseCurriculum-Rough-v0 --checkpoint UniArm/checkpoints/posture/model_23100.pt --visualizer newton_rtx
+```
+
+Substitute any available checkpoint in this directory. The viewer starts with one robot from the original-motion group. Use `--num_envs 20` to include all five motion groups in one scene. Replay starts at ±66° unless you set `env.initial_reach_deg` to an available stage.
+
+## Posture curriculum
+
+| Share | Episode scenario |
+|---:|---|
+| 20% | Straight start with synchronized arm motion |
+| 30% | Random bent start with a small mast adjustment to bring the center of mass above the axle |
+| 25% | Independent joint motion with different periods |
+| 15% | Larger arm motions with varying speeds |
+| 10% | Tilted starts and stronger pushes |
+
+The arm range progresses through ±66°, ±80°, ±100° and the joint limit of approximately ±114.6°. Advancement requires two consecutive windows with at least 85% full-episode survival and average planar tracking error at or below 0.30 m/s in every group. The original group keeps the ±66° routine throughout. The final-stage survival target is 90%. Terrain keeps the same rough features and uses a 5 cm heightfield grid to reduce contact overflow.
+
+## Rewards and termination
+
+| Reward | Weight |
+|---|---:|
+| Survival | +2.0 |
+| Fall event | −2.0 |
+| Forward velocity tracking | +1.5 |
+| Yaw tracking | +0.75 |
+| Mast angular velocity in roll and pitch | −0.05 |
+| Wheel slip | −0.5 |
+| Change in action | −0.01 |
+| Drift during stop commands | −1.0 |
+| Proximity to steering limits | −0.2 |
+| Motor effort | −0.1 |
+
+The posture task removes the upright and tilt-recovery rewards. The lift uses its full mechanical travel with no height target. Ground contact on a non-wheel body above 0.1 N or excessive lift speed ends the episode. Episodes time out after 15 seconds, with map exits recorded separately.
+
+The [reward implementation](../../../source/isaaclab_tasks/isaaclab_tasks/contrib/uniarm/rewards.py), [reward configuration](../../../source/isaaclab_tasks/isaaclab_tasks/contrib/uniarm/config.py), [posture overrides](../../../source/isaaclab_tasks/isaaclab_tasks/contrib/uniarm/posture.py) and [curriculum](../../../source/isaaclab_tasks/isaaclab_tasks/contrib/uniarm/pose_curriculum.py) are included. The resolved training settings are in [env.yaml](params/env.yaml) and [agent.yaml](params/agent.yaml). Machine-specific paths were made relative for publication.
+
+## Checkpoints and scores
+
+Checkpoint 22,600 is the baseline. Checkpoints in 500-iteration increments are accompanied by results from the same 1,920 seeded scenarios. The evaluations use the five motion groups at ±66° and report full-episode survival, velocity error and speed during stop commands. Survival excludes map exits.

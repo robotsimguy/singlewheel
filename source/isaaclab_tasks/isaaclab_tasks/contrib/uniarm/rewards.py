@@ -68,13 +68,14 @@ class StopDrift(ManagerTermBase):
     def reset(self, env_ids=None):
         self.stopped[env_ids] = False
 
-    def __call__(self, env: ManagerBasedRLEnv) -> torch.Tensor:
+    def __call__(self, env: ManagerBasedRLEnv, relax_on_tilt: bool = True) -> torch.Tensor:
         xy = env.scene["robot"].data.root_pos_w.torch[:, :2]
         stop = (env.command_manager.get_command("velocity") == 0).all(dim=1)
         self.anchor.copy_(torch.where((stop & ~self.stopped)[:, None], xy, self.anchor))
         self.stopped.copy_(stop)
         distance = torch.linalg.vector_norm(xy - self.anchor, dim=1)
-        return stop * ((distance - 0.05) / 0.25).clamp(0.0, 1.0).square() * (1.0 - recovery_priority(env))
+        cost = stop * ((distance - 0.05) / 0.25).clamp(0.0, 1.0).square()
+        return cost * (1.0 - recovery_priority(env)) if relax_on_tilt else cost
 
 
 def limit_margin(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
@@ -85,12 +86,13 @@ def limit_margin(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Ten
     return ((fraction - 0.5).abs() - 0.45).clamp(0.0, 0.05).square().sum(dim=1) / 0.05**2
 
 
-def motor_effort(env: ManagerBasedRLEnv, ramp_steps: int) -> torch.Tensor:
+def motor_effort(env: ManagerBasedRLEnv, ramp_steps: int, relax_on_tilt: bool = True) -> torch.Tensor:
     """Ramp in normalized effort over training steps, relaxing it during recovery."""
     robot = env.scene["robot"]
     effort = robot.actuators.applied_effort.torch / robot.data.joint_effort_limits.torch.clamp_min(1e-6)
     scale = min(env.common_step_counter / ramp_steps, 1.0)
-    return scale * (1.0 - recovery_priority(env)) * effort.square().mean(dim=1)
+    cost = scale * effort.square().mean(dim=1)
+    return cost * (1.0 - recovery_priority(env)) if relax_on_tilt else cost
 
 
 class TiltRecovery(ManagerTermBase):

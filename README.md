@@ -37,3 +37,7 @@ uv run python UniArm/replay.py --task Isaac-UniArm-MovingArm-Rough-v0 --checkpoi
 ```
 
 For later checkpoints, substitute the filename and the initial reach in degrees from the matching JSON file. Each episode uses randomized shoulder, elbow and wrist targets. The curriculum may change the range during playback.
+
+## Posture curriculum checkpoints
+
+The [posture training README](UniArm/checkpoints/posture/README.md) documents independently moving arm joints, the reward changes, replay commands and evaluation results for the 5,000-iteration continuation from checkpoint 22,600.

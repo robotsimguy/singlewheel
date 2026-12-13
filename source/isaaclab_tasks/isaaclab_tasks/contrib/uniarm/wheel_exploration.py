@@ -42,6 +42,27 @@ class ActionExplorationPPO(_UniArmPPO):
         return checkpoint
 
 
+class CappedLiftPPO(ActionExplorationPPO):
+    """Keep lift exploration bounded while PPO learns all three action scales."""
+
+    max_lift_std = 1.20
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._cap_lift_std()
+        self.optimizer.register_step_post_hook(self._cap_lift_std)
+
+    @torch.no_grad()
+    def _cap_lift_std(self, *args):
+        # Only the third action controls lift. Leave the position targets unchanged.
+        self._action_std[2].clamp_(max=self.max_lift_std)
+
+    def load(self, loaded_dict, load_cfg, strict):
+        load_iteration = super().load(loaded_dict, load_cfg, strict)
+        self._cap_lift_std()
+        return load_iteration
+
+
 class WheelExplorationPPO(_UniArmPPO):
     """Maintain a minimum drive noise while learning all three action scales."""
 

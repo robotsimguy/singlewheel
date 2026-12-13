@@ -105,3 +105,15 @@ uv run python scripts/reinforcement_learning/train.py --task Isaac-UniArm-PoseCu
 ```
 
 The [environment settings](params_shoulder/env.yaml) and [PPO settings](params_shoulder/agent.yaml) record this continuation. The checkpoint retains the marker for the earlier one-time action noise increase.
+
+## Lift exploration trial from checkpoint 26,500
+
+The [last checkpoint of the previous run](model_31420.pt) is retained for recovery. This 2,000-iteration trial restarts from [26,500](model_26500.pt) and finishes at 28,500. New checkpoints go in [lift_cap_002](lift_cap_002/) to preserve the earlier models with the same iteration numbers.
+
+[CappedLiftPPO](../../../source/isaaclab_tasks/isaaclab_tasks/contrib/uniarm/wheel_exploration.py) limits the learned standard deviation of the lift action to 1.20 after loading and after each optimizer step. Drive and steering remain adaptive. This leaves lift travel unchanged. The PPO entropy coefficient is 0.002 and the MJWarp constraint capacity is 128. The 4,096 environments keep the same rough terrain, rewards, observation normalization and arm sampling. No separate evaluation runs are scheduled.
+
+```shell
+uv run python scripts/reinforcement_learning/train.py --task Isaac-UniArm-PoseCurriculum-Rough-v0 --num_envs 4096 --checkpoint UniArm/checkpoints/posture/model_26500.pt --max_iterations 2000 --run_name lift_cap_002 agent.actor.class_name=MLPModel agent.actor.obs_normalization=true agent.algorithm.class_name=isaaclab_tasks.contrib.uniarm.wheel_exploration.CappedLiftPPO agent.algorithm.entropy_coef=0.002 agent.save_interval=10 env.wide_arm_probability=0.10 env.extra_shoulder_probability=0.10 env.sim.physics.solver_cfg.njmax=128
+```
+
+See the resolved [environment](lift_cap_002/params/env.yaml) and [agent](lift_cap_002/params/agent.yaml) settings. Both published YAML files represent Python tuples as standard YAML sequences.

@@ -117,3 +117,13 @@ uv run python scripts/reinforcement_learning/train.py --task Isaac-UniArm-PoseCu
 ```
 
 See the resolved [environment](lift_cap_002/params/env.yaml) and [agent](lift_cap_002/params/agent.yaml) settings. Both published YAML files represent Python tuples as standard YAML sequences.
+
+## Fixed gravity normalization trial from checkpoint 26,500
+
+This 2,000-iteration trial repeats the [lift exploration trial](lift_cap_002/) from [checkpoint 26,500](model_26500.pt). The only training change is the [actor](../../../source/isaaclab_tasks/isaaclab_tasks/contrib/uniarm/fixed_actor.py). It preserves the checkpoint's mean, variance and standard deviation for the first three policy inputs, the projected gravity vector. The robot still observes its current tilt at each step. The remaining 22 actor inputs and all critic inputs keep updating their normalization statistics.
+
+```shell
+uv run python scripts/reinforcement_learning/train.py --task Isaac-UniArm-PoseCurriculum-Rough-v0 --num_envs 4096 --checkpoint UniArm/checkpoints/posture/model_26500.pt --max_iterations 2000 --run_name gravity_fixed_002 agent.actor.class_name=isaaclab_tasks.contrib.uniarm.fixed_actor.FixedGravityActor agent.actor.obs_normalization=true agent.algorithm.class_name=isaaclab_tasks.contrib.uniarm.wheel_exploration.CappedLiftPPO agent.algorithm.entropy_coef=0.002 agent.save_interval=10 env.wide_arm_probability=0.10 env.extra_shoulder_probability=0.10 env.sim.physics.solver_cfg.njmax=128
+```
+
+The [trial directory](gravity_fixed_002/) holds checkpoints at 500-iteration intervals through 28,500. The resolved [environment](gravity_fixed_002/params/env.yaml) and [agent](gravity_fixed_002/params/agent.yaml) files use standard YAML sequences for Python tuples. Compare matching iteration ranges in the training logs. No separate evaluations are scheduled.

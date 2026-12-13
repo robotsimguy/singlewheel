@@ -1,0 +1,76 @@
+{
+  "hold_neutral": {
+    "runs": 100,
+    "survive": 100,
+    "pos_med": 0.01904204860329628,
+    "within_5cm": 49,
+    "kept_10cm": 64,
+    "mean_speed": 0.04161674529314041
+  },
+  "hold_45_30": {
+    "runs": 100,
+    "survive": 100,
+    "pos_med": 0.02568562887609005,
+    "within_5cm": 41,
+    "kept_10cm": 62,
+    "mean_speed": 0.08790723234415054
+  },
+  "hold_106_67": {
+    "runs": 100,
+    "survive": 99,
+    "pos_med": 0.03793656826019287,
+    "within_5cm": 1,
+    "kept_10cm": 56,
+    "mean_speed": 0.12487012147903442
+  },
+  "brake_neutral": {
+    "runs": 100,
+    "survive": 99,
+    "pos_med": 0.01292518712580204,
+    "within_5cm": 0,
+    "kept_10cm": 0,
+    "mean_speed": 0.06610802561044693,
+    "peak_error_med_m": 0.1773321032524109,
+    "settled_10cm": 86,
+    "settle_10cm_med_s": 1.5,
+    "final_2s_peak_med_m": 0.035126734524965286,
+    "final_2s_within_5cm": 68,
+    "final_2s_within_10cm": 84
+  },
+  "brake_45_30": {
+    "runs": 100,
+    "survive": 100,
+    "pos_med": 0.024814093485474586,
+    "within_5cm": 0,
+    "kept_10cm": 0,
+    "mean_speed": 0.09796511381864548,
+    "peak_error_med_m": 0.18059463798999786,
+    "settled_10cm": 80,
+    "settle_10cm_med_s": 1.4499999284744263,
+    "final_2s_peak_med_m": 0.03256966918706894,
+    "final_2s_within_5cm": 72,
+    "final_2s_within_10cm": 75
+  },
+  "hold_80_20": {
+    "runs": 100,
+    "survive": 100,
+    "pos_med": 0.020487651228904724,
+    "within_5cm": 29,
+    "kept_10cm": 53,
+    "mean_speed": 0.08802598714828491
+  },
+  "brake_106_67": {
+    "runs": 100,
+    "survive": 91,
+    "pos_med": 0.040406469255685806,
+    "within_5cm": 0,
+    "kept_10cm": 0,
+    "mean_speed": 0.17699332535266876,
+    "peak_error_med_m": 0.1820068210363388,
+    "settled_10cm": 64,
+    "settle_10cm_med_s": 1.3899999856948853,
+    "final_2s_peak_med_m": 0.07592613995075226,
+    "final_2s_within_5cm": 4,
+    "final_2s_within_10cm": 64
+  }
+}

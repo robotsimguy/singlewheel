@@ -104,6 +104,8 @@ Training resumed at 48,140. These selected snapshots include fixed precision res
 
 - [54,140](mast_f_extend/model_54140.pt) had the highest survival among extension tests through 56,640 at 694/700.
 - [56,140](mast_f_extend/model_56140.pt) achieved median errors of 2.21 cm in neutral hold and 1.95 cm in the 45/30 hold.
+- [57,640](mast_f_extend/model_57640.pt) achieved median errors of 1.86 cm in neutral hold and 1.54 cm in the 45/30 hold.
+- [58,140](mast_f_extend/model_58140.pt) completed the 25,000-iteration run and survived 689/700 precision trials. Both precision and payload results are included.
 - [53,640](mast_f_extend/model_53640.pt) powered the OVRTX demonstration.
 
 ```sh

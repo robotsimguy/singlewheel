@@ -1,5 +1,8 @@
 # Singlewheel
 
+For the moving arm, see [UniArm experiments and checkpoints](UniArm/checkpoints/experiments/README.md).
+It covers the 25-input policy, live Newton cube viewer, payload benchmarks and Experiment F training.
+
 Run a trained UniArm single-wheel balancing policy on rough terrain using Isaac Lab, Newton MJWarp and RSL-RL PPO. The robot tracks forward velocity and yaw commands using 19 proprioceptive inputs. The upper arm is locked for locomotion.
 
 ## Replay

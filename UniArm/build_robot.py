@@ -21,10 +21,12 @@ def vector(element, key="xyz"):
     return np.fromstring(element.attrib[key], sep=" ")
 
 
-def build(moving_arm=False):
+def build(moving_arm=False, moving_gripper=False):
     joints = ["steer", "roll", "lift"]
     if moving_arm:
         joints.extend(["shoulder", "elbow", "wrist"])
+    if moving_gripper:
+        joints.extend(["left_close", "right_close"])
     robot = ET.parse(ASSETS / "single.urdf").getroot()
     stage = Usd.Stage.CreateInMemory()
     UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
@@ -97,20 +99,28 @@ def build(moving_arm=False):
 
     for name in joints:
         node = robot.find(f"joint[@name='{name}']")
-        linear = name == "lift"
+        linear = node.get("type") == "prismatic"
         cls = UsdPhysics.PrismaticJoint if linear else UsdPhysics.RevoluteJoint
         joint = cls.Define(stage, f"/UniArm/{name}")
         joint.CreateBody0Rel().SetTargets([bodies[node.find("parent").get("link")]])
         joint.CreateBody1Rel().SetTargets([bodies[node.find("child").get("link")]])
         joint.CreateLocalPos0Attr(Gf.Vec3f(*vector(node.find("origin")).tolist()))
         joint.CreateAxisAttr("Z" if name in ("lift", "steer") else "Y")
+        if name == "left_close":
+            # USD uses a positive coordinate axis. The URDF left slider moves along -Y.
+            flip = Gf.Quatf(0, Gf.Vec3f(1, 0, 0))
+            joint.CreateLocalRot0Attr(flip)
+            joint.CreateLocalRot1Attr(flip)
         if name != "roll":
             factor = 1 if linear else 180 / np.pi
             joint.CreateLowerLimitAttr(float(node.find("limit").get("lower")) * factor)
             joint.CreateUpperLimitAttr(float(node.find("limit").get("upper")) * factor)
         UsdPhysics.DriveAPI.Apply(joint.GetPrim(), "linear" if linear else "angular")
     filename = "uniarm_moving.usdc" if moving_arm else "uniarm_locked.usdc"
+    if moving_gripper:
+        filename = "uniarm_gripper.usdc"
     stage.GetRootLayer().Export(str(ASSETS / filename))
+    return ASSETS / filename
 
 
 if __name__ == "__main__":

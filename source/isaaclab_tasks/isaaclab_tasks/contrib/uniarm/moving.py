@@ -66,12 +66,16 @@ class ReachCommand(SpeedCommand):
         velocity = quat_apply_inverse(yaw_quat(data.root_quat_w.torch), data.root_lin_vel_w.torch)
         error = (self.command[:, :2] - velocity[:, :2]).norm(dim=1)
         valid = self._env.episode_length_buf > 0
+        self._record_motion(error, valid)
+        super()._update_metrics()
+
+    def _record_motion(self, error: torch.Tensor, valid: torch.Tensor):
+        """Accumulate yaw-frame tracking metrics before the speed window closes."""
         stop = (self.command == 0).all(dim=1)
         resting, moving = valid & stop, valid & ~stop
         self.motion_totals += torch.stack(
             (resting.sum(), (resting * error).sum(), moving.sum(), (moving * error).sum())
         )
-        super()._update_metrics()
 
     def _evaluate_window(self):
         _, episodes, _, fast_samples, _ = self.totals.tolist()

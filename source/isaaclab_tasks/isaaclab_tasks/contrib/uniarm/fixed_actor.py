@@ -22,6 +22,24 @@ class FixedNormalizationActor(MLPModel):
         return
 
 
+class StationKeepingActor(FixedNormalizationActor):
+    """Collect the three Gaussian KL components used by the adaptive PPO scheduler."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register_buffer("kl_sum", torch.zeros(3), persistent=False)
+        self.kl_samples = 0
+
+    def get_kl_divergence(self, old_params, new_params):
+        old = torch.distributions.Normal(*old_params)
+        new = torch.distributions.Normal(*new_params)
+        components = torch.distributions.kl_divergence(old, new)
+        samples = components.detach().reshape(-1, 3)
+        self.kl_sum.add_(samples.sum(dim=0))
+        self.kl_samples += samples.shape[0]
+        return components.sum(dim=-1)
+
+
 class FixedGravityActor(MLPModel):
     """Keep projected gravity calibrated to the loaded UniArm moving-arm checkpoint."""
 

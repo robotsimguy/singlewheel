@@ -78,3 +78,36 @@ class StopOdometry(ManagerTermBase):
         self.xy.copy_(torch.where((stop & self.stopped)[:, None], torch.stack((dx, dy), dim=1), 0.0))
         self.stopped.copy_(stop)
         return self.xy
+
+
+class MastOdometry(StopOdometry):
+    """Translate axle travel to the mast origin using gravity and angular velocity."""
+
+    def __init__(self, cfg, env):
+        super().__init__(cfg, env)
+        self.initial_offset = torch.zeros_like(self.xy)
+        self.mast_xy = torch.zeros_like(self.xy)
+
+    def reset(self, env_ids=None):
+        super().reset(env_ids)
+        self.initial_offset[env_ids] = 0.0
+        self.mast_xy[env_ids] = 0.0
+
+    def __call__(self, env) -> torch.Tensor:
+        if self.last_step == env.common_step_counter:
+            return self.mast_xy
+        data = env.scene["robot"].data
+        gx, gy, gz = data.projected_gravity_b.torch.unbind(1)
+        # The wheel axle is 100 mm down the mast. Express its offset to the root
+        # in the yaw-only frame. A constant lean at rest must give zero displacement.
+        cos_pitch_sq = (gy.square() + gz.square()).clamp_min(1e-6)
+        offset = 0.1 * torch.stack((-gx * gz, gy), dim=1) * cos_pitch_sq.rsqrt()[:, None]
+        gyro = data.root_ang_vel_b.torch
+        yaw = -(gy * gyro[:, 1] + gz * gyro[:, 2]) * env.step_dt / cos_pitch_sq
+        x, y = self.initial_offset.unbind(1)
+        c, s = yaw.cos(), yaw.sin()
+        rotated = torch.stack((c * x + s * y, c * y - s * x), dim=1)
+        self.initial_offset.copy_(torch.where(self.stopped[:, None], rotated, offset))
+        wheel = super().__call__(env)
+        self.mast_xy.copy_(torch.where(self.stopped[:, None], wheel + offset - self.initial_offset, 0.0))
+        return self.mast_xy

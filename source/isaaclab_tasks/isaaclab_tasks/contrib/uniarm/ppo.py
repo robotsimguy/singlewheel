@@ -45,3 +45,38 @@ class UniArmRoughPPOCfg(UniArmPPOCfg):
 
     def __post_init__(self):
         self.algorithm.entropy_coef = 0.002
+
+
+@configclass
+class PrecisionPPOCfg(UniArmRoughPPOCfg):
+    """Fine-tune the three controls with the incoming actor's sensor calibration."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.actor.class_name = "isaaclab_tasks.contrib.uniarm.fixed_actor.FixedNormalizationActor"
+        self.algorithm.class_name = "isaaclab_tasks.contrib.uniarm.wheel_exploration.CappedLiftPPO"
+        self.max_iterations = 2000
+        self.save_interval = 10
+        self.run_name = "precision_b"
+
+
+@configclass
+class StationKeepingPPOCfg(PrecisionPPOCfg):
+    """Measure per-action KL under the adaptive learning rate in Experiment C."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.actor.class_name = "isaaclab_tasks.contrib.uniarm.fixed_actor.StationKeepingActor"
+        self.algorithm.class_name = "isaaclab_tasks.contrib.uniarm.wheel_exploration.StationKeepingPPO"
+        self.max_iterations = 1000
+        self.run_name = "precision_c"
+
+
+@configclass
+class MastPPOCfg(StationKeepingPPOCfg):
+    """Keep Experiment E's adaptive optimizer and exploration floors."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.algorithm.class_name = "isaaclab_tasks.contrib.uniarm.wheel_exploration.SteeringRampPPO"
+        self.run_name = "mast_f"

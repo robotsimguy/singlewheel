@@ -23,6 +23,8 @@ _SCALES = {"horizontal_scale": None, "vertical_scale": None}
 class SpeedCommand(UniformVelocityCommand):
     """Expand the forward speed range only after sustained balance and tracking."""
 
+    use_global_speed_gate = True
+
     def __init__(self, cfg, env):
         super().__init__(cfg, env)
         self.ceiling = cfg.ranges.lin_vel_x[1]
@@ -34,7 +36,9 @@ class SpeedCommand(UniformVelocityCommand):
 
     def _resample_command(self, env_ids):
         super()._resample_command(env_ids)
-        self.vel_command_b[env_ids, 0] *= self.max_speed / self.ceiling
+        # Only forward speeds follow the curriculum. Keep the configured reverse range.
+        speed = self.vel_command_b[env_ids, 0]
+        self.vel_command_b[env_ids, 0] = torch.where(speed < 0, speed, speed * (self.max_speed / self.ceiling))
 
     def tracked_episode(self, env_ids):
         """Check the completed episode before the command manager resets its counters."""
@@ -71,7 +75,8 @@ class SpeedCommand(UniformVelocityCommand):
             "fast_error": fast_error / max(samples, 1),
         }
         if (
-            episodes >= self.num_envs
+            self.use_global_speed_gate
+            and episodes >= self.num_envs
             and failure_rate <= 0.05
             and error <= 0.2 * count
             and samples >= 0.05 * count

@@ -1,0 +1,58 @@
+{
+  "hold_neutral": {
+    "runs": 100,
+    "survive": 100,
+    "pos_med": 0.04121049866080284,
+    "within_5cm": 38,
+    "kept_10cm": 48,
+    "mean_speed": 0.05340605974197388
+  },
+  "hold_45_30": {
+    "runs": 100,
+    "survive": 100,
+    "pos_med": 0.06563958525657654,
+    "within_5cm": 1,
+    "kept_10cm": 20,
+    "mean_speed": 0.0781332328915596
+  },
+  "hold_106_67": {
+    "runs": 100,
+    "survive": 0,
+    "pos_med": null,
+    "within_5cm": 0,
+    "kept_10cm": 0,
+    "mean_speed": 0.26285597681999207
+  },
+  "brake_neutral": {
+    "runs": 100,
+    "survive": 99,
+    "pos_med": 0.06695950776338577,
+    "within_5cm": 0,
+    "kept_10cm": 0,
+    "mean_speed": 0.08420604467391968
+  },
+  "brake_45_30": {
+    "runs": 100,
+    "survive": 99,
+    "pos_med": 0.04222512245178223,
+    "within_5cm": 0,
+    "kept_10cm": 0,
+    "mean_speed": 0.10108359158039093
+  },
+  "hold_80_20": {
+    "runs": 100,
+    "survive": 88,
+    "pos_med": 0.08086536824703217,
+    "within_5cm": 0,
+    "kept_10cm": 1,
+    "mean_speed": 0.11556871980428696
+  },
+  "brake_106_67": {
+    "runs": 100,
+    "survive": 0,
+    "pos_med": null,
+    "within_5cm": 0,
+    "kept_10cm": 0,
+    "mean_speed": 0.29173627495765686
+  }
+}

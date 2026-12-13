@@ -85,6 +85,10 @@ class PoseMotion(BoundedLift):
         self.rate[ids] = (2 * math.pi * self._env.physics_dt) / period
         self.phase[ids] = 0.0
         self.modulation[ids] = torch.where(variable, torch.rand_like(start) * 0.65 * level, 0.0)
+        self._reset_pose(ids, start, torch.where(disturbed, 0.04 + 0.045 * level, 0.04))
+
+    def _reset_pose(self, ids, start, jitter_scale):
+        """Initialize the arm and counterlean the mast about the wheel axle."""
         self._asset.write_joint_position_to_sim_index(position=start, joint_ids=self.arm_ids, env_ids=ids)
         self._asset.set_joint_position_target_index(target=start, joint_ids=self.arm_ids, env_ids=ids)
 
@@ -93,7 +97,7 @@ class PoseMotion(BoundedLift):
         angles = start.cumsum(dim=1)
         moments = start.new_tensor([0.1902, 0.1254, 0.0159])
         pitch = -torch.atan2((angles.sin() * moments).sum(1), 0.561 + (angles.cos() * moments).sum(1))
-        jitter = torch.empty_like(start[:, :2]).uniform_(-1, 1) * torch.where(disturbed, 0.04 + 0.045 * level, 0.04)
+        jitter = torch.empty_like(start[:, :2]).uniform_(-1, 1) * jitter_scale
         roll = jitter[:, 0]
         pitch += jitter[:, 1]
         data = self._asset.data

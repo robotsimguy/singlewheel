@@ -1,0 +1,86 @@
+{
+  "all": {
+    "runs": 2048,
+    "survived": 1483,
+    "samples": 2644506,
+    "lift_mean_action": 19.9371436480008,
+    "lift_upper": 0.772684955148523,
+    "lift_lower": 0.02151970916307242,
+    "lift_upper_stopped": 0.8047730995838698,
+    "height_m": 0.08272889624754112,
+    "loaded_fraction": 0.3238733434524255,
+    "steer_clipped": 0.002087346370172728
+  },
+  "empty": {
+    "runs": 1069,
+    "survived": 791,
+    "samples": 1398475,
+    "lift_mean_action": 20.234461109422764,
+    "lift_upper": 0.7707674431076709,
+    "lift_lower": 0.022857755769677683,
+    "lift_upper_stopped": 0.7973080683914848,
+    "height_m": 0.08232733423908185,
+    "loaded_fraction": 0.0,
+    "steer_clipped": 0.001961422263537067
+  },
+  "carried": {
+    "runs": 589,
+    "survived": 412,
+    "samples": 748308,
+    "lift_mean_action": 19.22972893514435,
+    "lift_upper": 0.7707521501841488,
+    "lift_lower": 0.02029244642580328,
+    "lift_upper_stopped": 0.8120507622232169,
+    "height_m": 0.0831700378554018,
+    "loaded_fraction": 1.0,
+    "steer_clipped": 0.0021809201558716466
+  },
+  "pickup_release": {
+    "runs": 390,
+    "survived": 280,
+    "samples": 497723,
+    "lift_mean_action": 20.165334935295334,
+    "lift_upper": 0.7809785764370946,
+    "lift_lower": 0.01960528245630602,
+    "lift_upper_stopped": 0.8157136957553862,
+    "height_m": 0.08319395903946572,
+    "loaded_fraction": 0.21734378359047102,
+    "steer_clipped": 0.0023004763693861845
+  },
+  "core": {
+    "runs": 1226,
+    "survived": 936,
+    "samples": 1631690,
+    "lift_mean_action": 20.224348987859212,
+    "lift_upper": 0.7833865501412646,
+    "lift_lower": 0.018360105167035404,
+    "lift_upper_stopped": 0.8173238485050679,
+    "height_m": 0.08362506818084317,
+    "loaded_fraction": 0.32966494861156226,
+    "steer_clipped": 0.002062278986817349
+  },
+  "extended": {
+    "runs": 513,
+    "survived": 376,
+    "samples": 669040,
+    "lift_mean_action": 19.177887719717805,
+    "lift_upper": 0.7480599067320339,
+    "lift_lower": 0.026952050699509747,
+    "lift_upper_stopped": 0.7670439157303832,
+    "height_m": 0.08090810386897644,
+    "loaded_fraction": 0.3056738012674877,
+    "steer_clipped": 0.0018997369365060385
+  },
+  "full": {
+    "runs": 309,
+    "survived": 171,
+    "samples": 343776,
+    "lift_mean_action": 20.051597551894258,
+    "lift_upper": 0.7698152285208973,
+    "lift_lower": 0.025944219491762077,
+    "lift_upper_stopped": 0.818588479290783,
+    "height_m": 0.08201891002425998,
+    "loaded_fraction": 0.33180326724378667,
+    "steer_clipped": 0.0025714418691240807
+  }
+}

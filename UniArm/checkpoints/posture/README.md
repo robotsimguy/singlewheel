@@ -1,6 +1,6 @@
 # UniArm posture training
 
-This run resumed checkpoint 22,600 for 5,000 PPO iterations with 4,096 environments on rough terrain. The balance policy controls wheel speed, steering and lift. Shoulder, elbow and wrist follow separate commands. The policy observes their angles and rates along with the mast IMU and wheel encoders. Actor observation normalization uses the statistics stored in checkpoint 22,600. The critic updates its own statistics during training.
+This run resumed checkpoint 22,600 for 5,000 PPO iterations with 4,096 environments on rough terrain. The balance policy controls wheel speed, steering and lift. Shoulder, elbow and wrist follow separate commands. The policy observes their angles and rates along with the mast IMU and wheel encoders. Through checkpoint 25,049, actor observation normalization used the statistics stored in checkpoint 22,600. The critic updates its own statistics during training.
 
 ## Replay
 
@@ -61,3 +61,13 @@ To include wider targets in the viewer, append `--num_envs 20 env.wide_arm_proba
 ## Stopping at 5,000 episodes
 
 The run resumed from checkpoint 25,000 with a budget of 5,000 episode endings across all environments. Training stopped at checkpoint 25,049 after recording 5,096 endings. The budget is checked after each PPO update, so the final rollout can carry the count slightly past 5,000. The counts are recorded in [episode_budget.json](episode_budget.json).
+
+## Running observation normalization after checkpoint 25,049
+
+This continuation starts from checkpoint 25,049 and targets 35,049 over 10,000 PPO iterations with 4,096 environments. RSL-RL updates the running mean and variance of each of the 25 actor inputs using the accumulated statistics from the checkpoint. The critic updates its own statistics. The reward weights and the probability of wider arm targets match the preceding run.
+
+To reproduce the training launch from the repository root, use the checkpoint and flags below. The resolved settings are in [env.yaml](params_running/env.yaml) and [agent.yaml](params_running/agent.yaml).
+
+```shell
+uv run python scripts/reinforcement_learning/train.py --task Isaac-UniArm-PoseCurriculum-Rough-v0 --num_envs 4096 --checkpoint UniArm/checkpoints/posture/model_25049.pt --max_iterations 10000 --run_name adaptive_norm_10k agent.actor.class_name=MLPModel agent.actor.obs_normalization=true agent.save_interval=50 env.wide_arm_probability=0.10
+```

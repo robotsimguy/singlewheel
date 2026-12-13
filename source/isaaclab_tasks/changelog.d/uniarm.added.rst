@@ -7,3 +7,5 @@
   and no upright target. Non-wheel ground contact incurred a fall penalty and ended the episode.
 * Added ``Isaac-UniArm-PoseCurriculum-Rough-v0`` with bent starts, independent joint
   motion and posture-specific survival and velocity tracking thresholds.
+* Added optional 80–100 degree arm targets with separate survival and tracking
+  metrics during the posture curriculum.

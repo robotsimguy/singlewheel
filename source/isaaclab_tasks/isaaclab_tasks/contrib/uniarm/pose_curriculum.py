@@ -37,6 +37,8 @@ class PoseMotion(BoundedLift):
         self.phase = torch.zeros_like(self.start)
         self.modulation = torch.zeros_like(self.start)
         self.difficulty = torch.ones(5, device=self.device)
+        self.wide = torch.zeros(env.num_envs, dtype=torch.bool, device=self.device)
+        self.previous_wide = torch.zeros_like(self.wide)
 
     def reset(self, env_ids=None):
         super().reset(env_ids)
@@ -52,6 +54,16 @@ class PoseMotion(BoundedLift):
         target = torch.empty_like(start).uniform_(-1, 1)
         # Bias challenging motions toward the outer part of the range, in either direction.
         target = torch.where(variable, target.sign() * (0.55 + 0.45 * target.abs()), target) * limit
+        if self._env.cfg.wide_arm_probability > 0.0:
+            wide = (~original) & (torch.rand_like(level) < self._env.cfg.wide_arm_probability)
+            joint = torch.randint(len(ARM), (target.shape[0], 1), device=self.device)
+            wide_angle = torch.empty_like(level).uniform_(math.radians(80), math.radians(100))
+            sign = torch.where(torch.rand_like(level) < 0.5, -1.0, 1.0)
+            # Limit the two other joints when exploring a deep bend to reduce ground contact.
+            wide_target = target.clamp(-math.radians(25), math.radians(25)).scatter_(1, joint, sign * wide_angle)
+            target = torch.where(wide, wide_target, target)
+            self.previous_wide[ids] = self.wide[ids]
+            self.wide[ids] = wide.squeeze(1)
         self.start[ids] = start
         self.delta[ids] = 0.5 * (target - start)
         period = torch.empty_like(start).uniform_(6, 12)
@@ -105,6 +117,7 @@ class PoseCommand(PostureCommand):
     def __init__(self, cfg, env):
         super().__init__(cfg, env)
         self.outcomes = torch.zeros((env.num_envs, 4), device=self.device)
+        self.wide_outcomes = torch.zeros_like(self.outcomes)
         self.passes = 0
         self.warmup = True
 
@@ -116,7 +129,13 @@ class PoseCommand(PostureCommand):
         full = done.get_term("time_out")[ids] & ~done.get_term("map_edge")[ids]
         survived = full & ~failed & (steps >= self._env.max_episode_length - 1)
         valid = survived | failed
-        self.outcomes[ids] += torch.stack((valid, survived, self._error_xy_sum[ids] * valid, steps * valid), dim=1)
+        outcome = torch.stack((valid, survived, self._error_xy_sum[ids] * valid, steps * valid), dim=1)
+        if self._env.cfg.wide_arm_probability > 0.0:
+            # The action manager has already assigned the next episode's target.
+            wide = self._env.action_manager.get_term("lift").previous_wide[ids, None]
+            self.wide_outcomes[ids] += outcome * wide
+            outcome *= ~wide
+        self.outcomes[ids] += outcome
         return super().reset(env_ids)
 
     def _evaluate_window(self):
@@ -125,6 +144,12 @@ class PoseCommand(PostureCommand):
         totals = self.outcomes.new_zeros((len(GROUPS), 4))
         totals.index_add_(0, motion.group, self.outcomes)
         self.outcomes.zero_()
+        if self._env.cfg.wide_arm_probability > 0.0:
+            episodes, survivors, error, steps = self.wide_outcomes.sum(0).tolist()
+            self.last_window["wide_episodes"] = episodes
+            self.last_window["wide_survival"] = survivors / max(1, episodes)
+            self.last_window["wide_error"] = error / max(1, steps)
+            self.wide_outcomes.zero_()
         passed = not self.warmup
         self.warmup = False
         for i, (episodes, survivors, error, steps) in enumerate(totals.tolist()):
@@ -153,6 +178,9 @@ class PoseCommand(PostureCommand):
 @configclass
 class PoseCurriculumEnvCfg(PostureEnvCfg):
     """Five posture groups with a shared wheel, steering and lift policy."""
+
+    wide_arm_probability: float = 0.0
+    """Chance of a single 80–100 degree arm target in the four varied motion groups."""
 
     def __post_init__(self):
         super().__post_init__()

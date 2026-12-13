@@ -9,3 +9,4 @@
   motion and posture-specific survival and velocity tracking thresholds.
 * Added optional 80–100 degree arm targets with separate survival and tracking
   metrics during the posture curriculum.
+* Added an optional UniArm PPO drive noise floor and per-action exploration metrics.

@@ -71,3 +71,15 @@ To reproduce the training launch from the repository root, use the checkpoint an
 ```shell
 uv run python scripts/reinforcement_learning/train.py --task Isaac-UniArm-PoseCurriculum-Rough-v0 --num_envs 4096 --checkpoint UniArm/checkpoints/posture/model_25049.pt --max_iterations 10000 --run_name adaptive_norm_10k agent.actor.class_name=MLPModel agent.actor.obs_normalization=true agent.save_interval=50 env.wide_arm_probability=0.10
 ```
+
+## Drive exploration from checkpoint 25,350
+
+The first 301 iterations with running normalization led to checkpoint 25,350. From there the continuation targets 35,049 with 9,699 additional PPO iterations. [WheelExplorationPPO](../../../source/isaaclab_tasks/isaaclab_tasks/contrib/uniarm/wheel_exploration.py) enforces a minimum standard deviation of 0.010 for the raw wheel-drive action when loading the policy and after each optimizer step. PPO can still increase the standard deviation. Steering and lift keep their own learned scales. The global entropy coefficient stays at 0.002.
+
+Each raw drive unit corresponds to 12 rad/s, so the minimum standard deviation of the wheel velocity command is 0.12 rad/s before clipping. This is an experimental setting based on the scale of earlier UniArm policies. The deterministic replay policy uses the mean action.
+
+```shell
+uv run python scripts/reinforcement_learning/train.py --task Isaac-UniArm-PoseCurriculum-Rough-v0 --num_envs 4096 --checkpoint UniArm/checkpoints/posture/model_25350.pt --max_iterations 9699 --run_name wheel_noise_010 agent.actor.class_name=MLPModel agent.actor.obs_normalization=true agent.algorithm.class_name=isaaclab_tasks.contrib.uniarm.wheel_exploration.WheelExplorationPPO agent.save_interval=10 env.wide_arm_probability=0.10
+```
+
+TensorBoard reports the action scales under `Exploration/drive_std`, `Exploration/steer_std` and `Exploration/lift_std`. See the resolved [environment](params_drive/env.yaml) and [agent](params_drive/agent.yaml) settings.

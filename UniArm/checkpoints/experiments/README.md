@@ -28,7 +28,7 @@ uv run python UniArm/live_rtx_cube.py --checkpoint UniArm/checkpoints/experiment
 ## Checkpoint guide
 
 Iteration numbers overlap across experiments. Use the directory and iteration together.
-[SHA256SUMS](SHA256SUMS) lists hashes of the ten model files relative to this directory.
+[SHA256SUMS](SHA256SUMS) lists hashes of the model files relative to this directory.
 
 | Directory | Iterations | Purpose |
 | --- | --- | --- |
@@ -97,3 +97,15 @@ The [33,350 benchmark](mast_f/model_33350.precision.json) recorded 2.15 cm media
 neutral hold error and 5.77 cm median braking error. Only 50 of 100 neutral braking
 trials stayed within 10 cm for the final two seconds. The simulator reported one
 EPA horizon warning during this evaluation. Its effect on the results is unknown.
+
+## Experiment F extension
+
+Training resumed at 48,140. These selected snapshots include fixed precision results alongside each checkpoint.
+
+- [54,140](mast_f_extend/model_54140.pt) had the highest survival among extension tests through 56,640 at 694/700.
+- [56,140](mast_f_extend/model_56140.pt) achieved median errors of 2.21 cm in neutral hold and 1.95 cm in the 45/30 hold.
+- [53,640](mast_f_extend/model_53640.pt) powered the OVRTX demonstration.
+
+```sh
+uv run python UniArm/live_rtx_cube.py --checkpoint UniArm/checkpoints/experiments/mast_f_extend/model_54140.pt
+```

@@ -10,3 +10,4 @@
 * Added optional 80–100 degree arm targets with separate survival and tracking
   metrics during the posture curriculum.
 * Added an optional UniArm PPO drive noise floor and per-action exploration metrics.
+* Added an optional one-time increase in exploration across all three UniArm actions.

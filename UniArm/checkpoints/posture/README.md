@@ -83,3 +83,13 @@ uv run python scripts/reinforcement_learning/train.py --task Isaac-UniArm-PoseCu
 ```
 
 TensorBoard reports the action scales under `Exploration/drive_std`, `Exploration/steer_std` and `Exploration/lift_std`. See the resolved [environment](params_drive/env.yaml) and [agent](params_drive/agent.yaml) settings.
+
+## Exploration across all actions from checkpoint 25,560
+
+Checkpoint 25,560 is the last checkpoint of the drive-only trial. The remaining 9,489 iterations target 35,049. This continuation raises the PPO entropy coefficient from 0.002 to 0.005, applied to the combined action distribution. [ActionExplorationPPO](../../../source/isaaclab_tasks/isaaclab_tasks/contrib/uniarm/wheel_exploration.py) increases the learned drive, steering and lift standard deviations by 5% once on loading the earlier checkpoint. It then lets PPO adjust all three freely. A checkpoint flag prevents repeating that boost on further resumes. Running observation statistics continue updating.
+
+```shell
+uv run python scripts/reinforcement_learning/train.py --task Isaac-UniArm-PoseCurriculum-Rough-v0 --num_envs 4096 --checkpoint UniArm/checkpoints/posture/model_25560.pt --max_iterations 9489 --run_name all_actions_005 agent.actor.class_name=MLPModel agent.actor.obs_normalization=true agent.algorithm.class_name=isaaclab_tasks.contrib.uniarm.wheel_exploration.ActionExplorationPPO agent.algorithm.entropy_coef=0.005 agent.save_interval=10 env.wide_arm_probability=0.10
+```
+
+The external arm commands continue to include occasional targets between 80° and 100°. The wide-angle results starting at 25,560 also report survival by the joint assigned that target. See the resolved [environment](params_all_actions/env.yaml) and [agent](params_all_actions/agent.yaml) settings.

@@ -1,5 +1,7 @@
 # Singlewheel
 
+See [stopping and floor pickup lessons](experiment_h.md) for the Experiment H review and benchmark results.
+
 For the moving arm, see [UniArm experiments and checkpoints](UniArm/checkpoints/experiments/README.md).
 It covers the 25-input policy, live Newton cube viewer, payload benchmarks and Experiment F training.
 
